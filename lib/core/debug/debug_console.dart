@@ -537,7 +537,9 @@ class _DebugConsoleDialogState extends State<DebugConsoleDialog> {
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (!FluviDiagnosticLogger.captureActive)
                       OutlinedButton.icon(
@@ -571,7 +573,6 @@ class _DebugConsoleDialogState extends State<DebugConsoleDialog> {
                         icon: const Icon(Icons.stop_circle_outlined, size: 15),
                         label: const Text('STOP CAPTURE'),
                       ),
-                    const SizedBox(width: 8),
                     OutlinedButton.icon(
                       key: const ValueKey('debug-console-clear-capture'),
                       onPressed: () {
@@ -581,7 +582,6 @@ class _DebugConsoleDialogState extends State<DebugConsoleDialog> {
                       icon: const Icon(Icons.delete_sweep_outlined, size: 15),
                       label: const Text('CLEAR CAPTURE'),
                     ),
-                    const SizedBox(width: 8),
                     IconButton(
                       key: const ValueKey('debug-console-copy-capture'),
                       tooltip: 'COPY FROZEN CAPTURE',
@@ -596,7 +596,6 @@ class _DebugConsoleDialogState extends State<DebugConsoleDialog> {
                           ? const Color(0xFF22C55E)
                           : const Color(0xFF89B4FA),
                     ),
-                    const Spacer(),
                     Text(
                       'C${FluviDiagnosticLogger.captureId} '
                       '${FluviDiagnosticLogger.captureActive ? 'REC' : (FluviDiagnosticLogger.captureFrozen ? 'FROZEN' : 'IDLE')}',

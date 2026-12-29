@@ -10,6 +10,9 @@ android {
     compileSdk = 36
     defaultConfig {
         minSdk = 24
+        val human = System.getenv("FLUVI_BUILD_PURPOSE") == "human_diagnostic" &&
+            System.getenv("FLUVI_ANDROID_MODE") == "profile"
+        resValue("bool", "fluvi_wa_human_trial", human.toString())
         val source = providers.environmentVariable("FLUVI_BUILD_COMMIT").orNull
         resValue(
             "string", "fluvi_wa_source_commit",

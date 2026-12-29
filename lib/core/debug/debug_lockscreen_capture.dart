@@ -59,12 +59,16 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
     });
   }
 
-  Future<Map<String, Object?>> _request(String method) async =>
+  Future<Map<String, Object?>> _request(
+    String method, {
+    bool wakeTrial = false,
+  }) async =>
       await _channel.invokeMapMethod<String, Object?>(method, <String, Object?>{
         'purpose': kFluviBuildPurpose.diagnosticLabel,
         if (method == 'start') ...{
           'source': const String.fromEnvironment('FLUVI_BUILD_COMMIT'),
           if (_status?['armAvailable'] == true) 'armMs': _armMs,
+          if (wakeTrial) 'wakeTrial': true,
         },
       }) ??
       const <String, Object?>{};
@@ -75,8 +79,9 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
     final revision = _revision;
     try {
       final status = await _request('status');
-      if (mounted && revision == _revision && !_busy)
+      if (mounted && revision == _revision && !_busy) {
         setState(() => _status = status);
+      }
     } on Object {
       if (mounted && revision == _revision && !_busy) {
         setState(() => _feedback = 'A felvétel állapota nem olvasható.');
@@ -86,7 +91,7 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
     }
   }
 
-  Future<void> _run(String method) async {
+  Future<void> _run(String method, {bool wakeTrial = false}) async {
     if (_busy) return;
     _revision++;
     setState(() {
@@ -94,7 +99,9 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
       _feedback = null;
     });
     try {
-      final status = Map<String, Object?>.of(await _request(method));
+      final status = Map<String, Object?>.of(
+        await _request(method, wakeTrial: wakeTrial),
+      );
       if (!mounted) return;
       final text = status.remove('text');
       setState(() => _status = status);
@@ -146,6 +153,7 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
     final drops = _status?['drops'] as int? ?? 0;
     final observed = _status?['effectiveMs'] as int?;
     final arm = _status?['armMs'] as int?;
+    final wakes = (_status?['wakeMs'] as List?)?.cast<int>();
     final restoration = _status?['restoration'];
     final readback = switch ((restoration, _recording, observed)) {
       ('PENDING', _, _) => 'Visszaállítás függőben',
@@ -199,6 +207,24 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
           ),
         ],
         if (armError != null) Text(armError, style: _text),
+        if (wakes != null) ...[
+          Text(
+            'Ébresztések · ${wakes.length}/4 · az áttűnés első jele',
+            style: _text,
+          ),
+          for (var i = 0; i < wakes.length; i++)
+            Text(
+              '${i + 1}. ${i == 1 || i == 2 ? "Kötegelt" : "Eredeti"} · '
+              '${wakes[i] < 0 ? "nincs adat" : "${wakes[i]} ms"}',
+              style: _text,
+            ),
+          Text(
+            wakes.length < 4
+                ? 'Zárd le, ébreszd fel, várd meg az ORB-ot, majd oldd fel a telefont.'
+                : 'A négy próba kész. Másold a felvételt a vágólapra.',
+            style: _text,
+          ),
+        ],
         if (id != null) ...[
           Text('Azonosító $id', style: _text),
           Text(
@@ -219,6 +245,11 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
             ),
             OutlinedButton(
               key: const ValueKey('wa-capture-copy'),
+              style: wakes == null
+                  ? null
+                  : OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF89B4FA),
+                    ),
               onPressed: _busy || _status?['hasCapture'] != true
                   ? null
                   : () => _run('getFrozen'),
@@ -228,6 +259,24 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
         ),
         if (_status?['storageError'] == true)
           const Text('A felvétel csak a memóriában érhető el.', style: _text),
+        if (!_recording &&
+            _armMs == 50 &&
+            _status?['wakeTrialAvailable'] == true) ...[
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF89B4FA),
+              foregroundColor: const Color(0xFF1E1E2E),
+            ),
+            onPressed: _busy ? null : () => _run('start', wakeTrial: true),
+            child: const Text('ORB-ébresztési próba'),
+          ),
+          const Text(
+            'Négy ébresztés egy felvételen belül. A 2. és 3. próba kötegelt olvasást használ. '
+            'Figyeld meg, mikor látod az ORB-ot. Az app az áttűnés első nem nulla értékéig mér.',
+            style: _text,
+          ),
+        ],
         if (_feedback != null)
           Text(
             _feedback!,

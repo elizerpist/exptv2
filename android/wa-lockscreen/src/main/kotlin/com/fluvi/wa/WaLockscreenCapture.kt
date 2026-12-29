@@ -57,15 +57,16 @@ object WaLockscreenCapture {
 
     private class Connection(
         val context: Context, val generation: Long, val timeout: WaCaptureTimeout,
-        val hasWindow: () -> Boolean,
+        val hasWindow: () -> Boolean, val ambient: () -> Boolean,
     )
 
     internal fun serviceConnected(
         context: Context, generation: Long, timeout: WaCaptureTimeout, hasWindow: () -> Boolean,
+        ambient: () -> Boolean,
     ) {
         connection?.let { serviceDisconnected(it.generation) }
         timeout.normalize()
-        connection = Connection(context, generation, timeout, hasWindow)
+        connection = Connection(context, generation, timeout, hasWindow, ambient)
     }
 
     internal fun serviceDisconnected(session: Long) {
@@ -98,6 +99,18 @@ object WaLockscreenCapture {
     }
 
     internal fun captureId(): String? = active?.id
+
+    internal fun beginWakeRead(capture: String, service: Long, episode: Long, scan: Long): WaWakeSample? {
+        val session = active ?: return null
+        val trial = session.trial ?: return null
+        if (session.id != capture || service != session.connection.generation || session.interrupted ||
+            session.lease.error != null || session.expired() || session.connection.ambient()) return null
+        return trial.begin(episode, scan, SystemClock.elapsedRealtimeNanos())
+    }
+
+    internal fun finishWakeRead(capture: String?, sample: WaWakeSample, canceled: Boolean) {
+        active?.takeIf { it.id == capture }?.trial?.finish(sample, canceled, SystemClock.elapsedRealtimeNanos())
+    }
 
     internal fun scanEnded(capture: String?) {
         active?.takeIf { capture != null && it.id == capture }?.evidence?.scanEnded()
@@ -149,6 +162,7 @@ object WaLockscreenCapture {
             displayId, windowAlias, eventClass, windowChanges, contentChanges,
         )
         current.evidence.observe(row)
+        current.trial?.observe(episode, stage, elapsed, owner?.window ?: 0L, scene)
         trace(current.lease.requested, row)
     }
 
@@ -180,7 +194,7 @@ object WaLockscreenCapture {
     }
 
     fun request(
-        context: Context, command: String, source: String?, purpose: String?, arm: Int?,
+        context: Context, command: String, source: String?, purpose: String?, arm: Int?, wakeTrial: Boolean,
         sizeDp: () -> Int, foreground: () -> Boolean,
         reply: (Map<String, Any?>) -> Unit, error: () -> Unit,
     ) {
@@ -195,7 +209,7 @@ object WaLockscreenCapture {
                     when (command) {
                         "start" -> {
                             connection?.timeout?.retryPendingRestoration()
-                            armError = start(app, source, purpose, arm, sizeDp, foreground)
+                            armError = start(app, source, purpose, arm, wakeTrial, sizeDp, foreground)
                         }
                         "stop" -> {
                             freeze(app, Stop.STOP)
@@ -213,6 +227,8 @@ object WaLockscreenCapture {
                         if (session.lease.error != null) freeze(app, Stop.INVALID)
                     }
                     status(app, armAvailable = purpose == "HUMAN_DIAGNOSTIC").also {
+                        it["wakeTrialAvailable"] = trialSupported(app, purpose, WaCaptureTimeout.ORDINARY)
+                        session?.trial?.let { trial -> it["wakeMs"] = trial.progress() }
                         if (command == "getFrozen") it["text"] = frozen?.text
                     }
                 }
@@ -223,8 +239,13 @@ object WaLockscreenCapture {
         }
     }
 
+    private fun trialSupported(context: Context, purpose: String?, arm: Long) = WaWakeTrial.supported(
+        context.resources.getBoolean(R.bool.fluvi_wa_human_trial), purpose, Build.VERSION.SDK_INT,
+        arm, connection?.ambient?.invoke() != false,
+    )
+
     private suspend fun start(
-        context: Context, source: String?, purpose: String?, arm: Int?,
+        context: Context, source: String?, purpose: String?, arm: Int?, wakeTrial: Boolean,
         sizeDp: () -> Int, foreground: () -> Boolean,
     ): WaCaptureTimeout.Error? {
         if (active != null) return WaCaptureTimeout.Error.ALREADY_RECORDING
@@ -232,6 +253,7 @@ object WaLockscreenCapture {
         val owner = connection ?: return WaCaptureTimeout.Error.SERVICE_UNAVAILABLE
         if (owner.hasWindow()) return WaCaptureTimeout.Error.WINDOW_ACTIVE
         val requested = arm?.toLong() ?: WaCaptureTimeout.ORDINARY
+        if (wakeTrial && !trialSupported(context, purpose, requested)) return WaCaptureTimeout.Error.INVALID_ARM
         if (requested !in listOf(0L, WaCaptureTimeout.ORDINARY) ||
             (arm != null && purpose != "HUMAN_DIAGNOSTIC")) return WaCaptureTimeout.Error.INVALID_ARM
         val id = UUID.randomUUID().toString()
@@ -268,7 +290,8 @@ object WaLockscreenCapture {
             return armResult.error
         }
         val session = try {
-            Session(id, identity, sizeDp(), owner, lease, home, WaSystemReader(context))
+            Session(id, identity, sizeDp(), owner, lease, home, WaSystemReader(context),
+                if (wakeTrial) WaWakeTrial() else null)
         } catch (_: RuntimeException) {
             owner.timeout.restore(lease)
             withContext(Dispatchers.IO) { marker(context).delete() }
@@ -443,7 +466,7 @@ object WaLockscreenCapture {
     private class Session(
         val id: String, private val identity: BuildIdentity, private val sizeDp: Int,
         val connection: Connection, val lease: WaCaptureTimeout.Lease, val home: String?,
-        private val reader: WaSystemReader,
+        private val reader: WaSystemReader, val trial: WaWakeTrial?,
     ) {
         private val startUp = SystemClock.uptimeMillis()
         private val startElapsed = SystemClock.elapsedRealtimeNanos()
@@ -545,7 +568,9 @@ object WaLockscreenCapture {
                 append("summaryTuple=sequence,uptimeMs,elapsedNs stateSuffix=readStartNs,readEndNs,displayState,interactive,locked callbackSuffix=source,type,eventUptimeMs,displayId,class,windowAlias,windowChanges,contentChanges unavailable=-1_or_UNOBSERVED sceneBefore=prior_not_fresh\n")
                 append("observed=${events.observed + terminal.observed + samples.observed} coalesced=${events.coalesced + terminal.coalesced + samples.coalesced} ringDrops=$ringDrops ringTruncated=${ringDrops > 0} probeRead=${samples.observed} probeSkipped=$skipped probeBusy=$busy\n")
             }
-            val (text, textDrops) = waCaptureText(header + evidence.lines(), events.rows() + terminal.rows() + samples.rows())
+            val (text, textDrops) = waCaptureText(
+                header + evidence.lines() + trial?.lines().orEmpty(), events.rows() + terminal.rows() + samples.rows(),
+            )
             Frozen(id, elapsedMs, ringDrops + textDrops, state, text)
         }
     }

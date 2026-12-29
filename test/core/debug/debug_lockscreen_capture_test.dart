@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +12,57 @@ void main() {
   const copy = ValueKey('wa-capture-copy');
   const lastCopy = ValueKey('wa-last-unlock-copy');
   const frozen = 'FLUVI_WA_LOCKSCREEN_CAPTURE_V1\nfixture=ő\nsha256=fixture\n';
+
+  testWidgets(
+    'wake comparison is explicit, keeps 50 ms and shows native progress',
+    (tester) async {
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final starts = <Map<Object?, Object?>>[];
+      var running = false;
+      messenger.setMockMethodCallHandler(capture, (call) async {
+        if (call.method == 'start') {
+          starts.add(call.arguments as Map<Object?, Object?>);
+          running = true;
+        }
+        if (call.method == 'stop') running = false;
+        return {
+          'state': running ? 'RECORDING' : 'IDLE',
+          'armAvailable': true,
+          'wakeTrialAvailable': true,
+          'armMs': 50,
+          if (running && starts.last['wakeTrial'] == true)
+            'wakeMs': [890, 451, -1],
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(capture, null));
+      await tester.pumpWidget(const MaterialApp(home: DebugConsoleDialog()));
+      await tester.tap(find.byKey(tab));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(toggle));
+      await tester.pumpAndSettle();
+      expect(starts.single['wakeTrial'], isNull);
+      await tester.tap(find.byKey(toggle));
+      await tester.pumpAndSettle();
+      final trial = find.text('ORB-ébresztési próba');
+      expect(trial, findsOneWidget);
+      await tester.ensureVisible(trial);
+      await tester.pumpAndSettle();
+      await tester.tap(trial);
+      await tester.pumpAndSettle();
+      expect(starts.last['wakeTrial'], isTrue);
+      expect(starts.last['armMs'], 50);
+      expect(find.textContaining('3/4'), findsOneWidget);
+      expect(find.textContaining('451 ms'), findsOneWidget);
+      expect(find.textContaining('-1 ms'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets(
     'real console freezes running capture and retries exact copy',

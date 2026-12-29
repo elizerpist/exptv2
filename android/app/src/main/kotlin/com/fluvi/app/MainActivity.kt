@@ -150,6 +150,7 @@ class MainActivity : FlutterActivity() {
                 "start", "status", "stop", "getFrozen" -> WaLockscreenCapture.request(
                     applicationContext, call.method, call.argument<String>("source"), call.argument<String>("purpose"),
                     arm = call.argument<Int>("armMs"),
+                    wakeTrial = call.argument<Boolean>("wakeTrial") == true,
                     sizeDp = { HeaderOrbBinding.get(applicationContext).sizeDp() },
                     foreground = { activityResumed },
                     reply = { result.success(it) },
