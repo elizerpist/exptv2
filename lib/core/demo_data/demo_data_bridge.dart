@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import 'demo_seed_report.dart';
 
-/// Narrow debug-only bridge to the core's deterministic demo seed command.
+/// Bridge to the core's deterministic debug and opt-in Human demo command.
 ///
 /// The Flutter layer sends only the command flag. Dataset generation, IDs,
 /// amounts and dates remain owned by the native application layer.
@@ -19,19 +19,45 @@ class MethodChannelDemoDataBridge {
     int? financialLimitYearWindowStart,
     int? financialLimitYearWindowEndInclusive,
   }) async {
+    final raw = await _seed(
+      forceReset,
+      financialLimitYearWindowStart,
+      financialLimitYearWindowEndInclusive,
+    );
+    return _decodeReport(raw);
+  }
+
+  /// A protected existing ledger is a successful startup without a demo.
+  Future<DemoSeedReport?> seedOnStartup({
+    int? financialLimitYearWindowStart,
+    int? financialLimitYearWindowEndInclusive,
+  }) async {
+    final raw = await _seed(
+      false,
+      financialLimitYearWindowStart,
+      financialLimitYearWindowEndInclusive,
+    );
+    if (raw is Map && raw['skipped'] == true) return null;
+    return _decodeReport(raw);
+  }
+
+  Future<Object?> _seed(
+    bool forceReset,
+    int? financialLimitYearWindowStart,
+    int? financialLimitYearWindowEndInclusive,
+  ) {
     if ((financialLimitYearWindowStart == null) !=
         (financialLimitYearWindowEndInclusive == null)) {
       throw ArgumentError(
         'Financial-limit demo seed bounds must be supplied together.',
       );
     }
-    final raw = await _channel.invokeMethod<Object?>('seedDemoDataset', {
+    return _channel.invokeMethod<Object?>('seedDemoDataset', {
       'forceReset': forceReset,
       'financialLimitYearWindowStart': ?financialLimitYearWindowStart,
       'financialLimitYearWindowEndInclusive':
           ?financialLimitYearWindowEndInclusive,
     });
-    return _decodeReport(raw);
   }
 
   static DemoSeedReport _decodeReport(Object? raw) {

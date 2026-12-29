@@ -575,10 +575,10 @@ class MainActivity : FlutterActivity() {
             channel.setMethodCallHandler { call, result ->
                 scope.launch {
                     runCatching {
-                        require(
-                            applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
-                        ) {
-                            "Demo dataset bridge is available only in debug builds."
+                        val debug = isDebuggable()
+                        val forceReset = call.argument<Boolean>("forceReset") ?: false
+                        require(debug || (!forceReset && humanDemoEnabled())) {
+                            "Demo dataset operation not enabled for this build."
                         }
                         when (call.method) {
                             "seedDemoDataset" -> fluviCore.demoSeed
@@ -590,23 +590,22 @@ class MainActivity : FlutterActivity() {
                                     require((financialLimitStart == null) == (financialLimitEnd == null)) {
                                         "Financial-limit demo seed bounds must be supplied together."
                                     }
+                                    val years = if (financialLimitStart == null) {
+                                        com.fluvi.core.demo.DemoDatasetVersion.defaultFinancialLimitYearWindow
+                                    } else {
+                                        financialLimitStart..requireNotNull(financialLimitEnd)
+                                    }
+                                    if (!debug) {
+                                        return@let seedUseCase.seedIfPristine(years)?.let(::demoSeedMap)
+                                            ?: mapOf("skipped" to true)
+                                    }
                                     emitDiagnostic(
                                         stage = "D0",
-                                        message = "SEED_STARTED " +
-                                            "forceReset=${call.argument<Boolean>("forceReset") ?: false}",
+                                        message = "SEED_STARTED forceReset=$forceReset",
                                         scope = "dbPath=${applicationContext.getDatabasePath(DATABASE_FILE_NAME).absolutePath}",
                                     )
                                     seedUseCase
-                                        .seed(
-                                            forceReset = call.argument<Boolean>("forceReset") ?: false,
-                                            financialLimitYearWindow =
-                                                if (financialLimitStart == null) {
-                                                    com.fluvi.core.demo.DemoDatasetVersion
-                                                        .defaultFinancialLimitYearWindow
-                                                } else {
-                                                    financialLimitStart..requireNotNull(financialLimitEnd)
-                                                },
-                                        )
+                                        .seed(forceReset = forceReset, financialLimitYearWindow = years)
                                         .also { report ->
                                             emitDiagnostic(
                                                 stage = "D1",
@@ -3287,6 +3286,11 @@ class MainActivity : FlutterActivity() {
 
     private fun isDebuggable(): Boolean =
         applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    @Suppress("DEPRECATION")
+    private fun humanDemoEnabled(): Boolean =
+        packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA)
+            .metaData?.getBoolean("com.fluvi.HUMAN_DEMO") == true
 
     private fun demoSeedMap(report: com.fluvi.core.demo.DemoSeedReport): Map<String, Any?> = mapOf(
         "seedVersion" to report.seedVersion,

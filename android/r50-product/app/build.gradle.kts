@@ -9,14 +9,16 @@ android {
         applicationId = "com.fluvi.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 9
+        versionCode = 10
         versionName = "0.1.6"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
     buildTypes {
         create("profile") {
             matchingFallbacks += "release"
-            manifestPlaceholders["fluviTraceByShell"] = (System.getenv("FLUVI_BUILD_PURPOSE") == "human_diagnostic").toString()
+            val human = System.getenv("FLUVI_BUILD_PURPOSE") == "human_diagnostic"
+            manifestPlaceholders["fluviTraceByShell"] = human.toString()
+            manifestPlaceholders["fluviHumanDemo"] = (human && System.getenv("FLUVI_SEED_DEMO") == "true").toString()
         }
     }
     packaging {

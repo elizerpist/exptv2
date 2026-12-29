@@ -23,7 +23,7 @@ class DemoSeedCoordinator {
   final DashboardNavigationController timeNavigation;
   final DashboardPreparedYearWindow preparedYearWindow;
 
-  Future<DemoSeedReport> seedAndNavigate({bool forceReset = false}) async {
+  Future<DemoSeedReport?> seedAndNavigate() async {
     assert(() {
       debugPrint(
         '[DashboardQuery] event=D0 demoSeedStarted '
@@ -31,11 +31,11 @@ class DemoSeedCoordinator {
       );
       return true;
     }());
-    final report = await bridge.seedDemoDataset(
-      forceReset: forceReset,
+    final report = await bridge.seedOnStartup(
       financialLimitYearWindowStart: preparedYearWindow.start,
       financialLimitYearWindowEndInclusive: preparedYearWindow.endInclusive,
     );
+    if (report == null) return null;
     assert(() {
       debugPrint(
         '[DashboardQuery] event=D1 demoSeedCommitted '

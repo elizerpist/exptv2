@@ -46,6 +46,19 @@ class SeedFluviDemoDatasetUseCaseTest {
     }
 
     @Test
+    fun humanStartupOnlySeedsAnUntouchedDatabaseOnce() = runBlocking {
+        val first = requireNotNull(core.demoSeed.seedIfPristine())
+        assertEquals(5_519, first.createdEntryCount)
+        assertEquals(48, first.createdGhostLedgerEntryCount)
+        val revision = core.query.currentCoreRevision()
+        assertEquals(null, core.demoSeed.seedIfPristine())
+        assertEquals(revision, core.query.currentCoreRevision())
+        assertEquals(5567L, LedgerDirection.entries.sumOf {
+            core.query.total(FluviQueryScope(direction = it)).entryCount
+        })
+    }
+
+    @Test
     fun seedWritesRealRoomRowsThatTheExistingReadServiceAggregates() = runBlocking {
         val report = core.demoSeed.seed()
 
@@ -501,6 +514,10 @@ class SeedFluviDemoDatasetUseCaseTest {
                 notificationInboxId = null,
             ),
         )
+        val revision = core.query.currentCoreRevision()
+        assertEquals(null, core.demoSeed.seedIfPristine())
+        assertEquals(revision, core.query.currentCoreRevision())
+        assertEquals(1L, core.query.total(FluviQueryScope(direction = LedgerDirection.expense)).entryCount)
         core.demoSeed.seed()
 
         core.demoSeed.seed(forceReset = true)

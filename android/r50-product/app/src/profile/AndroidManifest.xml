@@ -3,5 +3,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application>
         <profileable android:shell="${fluviTraceByShell}" />
+        <meta-data android:name="com.fluvi.HUMAN_DEMO" android:value="${fluviHumanDemo}" />
     </application>
 </manifest>

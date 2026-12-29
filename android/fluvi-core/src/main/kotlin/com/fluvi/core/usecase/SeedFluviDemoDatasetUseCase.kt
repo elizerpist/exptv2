@@ -49,6 +49,17 @@ class SeedFluviDemoDatasetUseCase internal constructor(
     private val revisionRepository: FluviCoreRevisionRepository =
         FluviCoreRevisionRepository(database),
 ) {
+    /** Human startup may populate a new ledger, never repair, reset or mix with user data. */
+    suspend fun seedIfPristine(
+        financialLimitYearWindow: IntRange = DemoDatasetVersion.defaultFinancialLimitYearWindow,
+    ): DemoSeedReport? = database.withTransaction {
+        val settings = requireNotNull(database.appSettingsDao().current())
+        if (settings.demoSeedVersion != null || settings.coreRevision != 1L ||
+            database.ledgerDao().queryEntriesCount() != 0L || financialLimits.count() != 0L
+        ) return@withTransaction null
+        seed(financialLimitYearWindow = financialLimitYearWindow)
+    }
+
     suspend fun seed(
         forceReset: Boolean = false,
         financialLimitYearWindow: IntRange = DemoDatasetVersion.defaultFinancialLimitYearWindow,

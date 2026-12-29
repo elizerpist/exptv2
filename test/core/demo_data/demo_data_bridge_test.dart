@@ -1,6 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fluvi/app/debug/demo_seed_coordinator.dart';
 import 'package:fluvi/core/demo_data/demo_data_bridge.dart';
+import 'package:fluvi/features/dashboard/runtime/application/dashboard_data_runtime.dart';
+import 'package:fluvi/features/dashboard/time_navigation/application/dashboard_time_navigation_controller.dart';
+import 'package:fluvi/features/dashboard/time_navigation/domain/year_month.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -11,6 +15,17 @@ void main() {
 
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  test('a protected ledger skips Human startup without a reset', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'seedDemoDataset');
+      expect(call.arguments['forceReset'], isFalse);
+      return <String, Object?>{'skipped': true};
+    });
+    const bridge = MethodChannelDemoDataBridge(channel: channel);
+    expect(await bridge.seedOnStartup(), isNull);
+    await expectLater(bridge.seedDemoDataset(), throwsFormatException);
   });
 
   test('decodes the deterministic seed report without UI-owned data', () async {
@@ -79,10 +94,11 @@ void main() {
   });
 
   test(
-    'forwards the exact prepared dashboard year window to native seed',
+    'startup sends the prepared years and opens the sample month only once',
     () async {
       MethodCall? received;
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (received != null) return <String, Object?>{'skipped': true};
         received = call;
         return <String, Object?>{
           'seedVersion': 4,
@@ -98,16 +114,33 @@ void main() {
         };
       });
 
-      await const MethodChannelDemoDataBridge(channel: channel).seedDemoDataset(
-        financialLimitYearWindowStart: 2014,
-        financialLimitYearWindowEndInclusive: 2038,
+      final navigation = DashboardNavigationController(
+        initialDate: DateTime(2026, 12),
       );
-
+      addTearDown(navigation.dispose);
+      final startup = DemoSeedCoordinator(
+        bridge: const MethodChannelDemoDataBridge(channel: channel),
+        timeNavigation: navigation,
+        preparedYearWindow: const DashboardPreparedYearWindow(
+          start: 2014,
+          endInclusive: 2038,
+          centerYear: 2026,
+        ),
+      );
+      expect(await startup.seedAndNavigate(), isNotNull);
+      expect(
+        navigation.state.monthCursor,
+        const YearMonth(year: 2026, month: 7),
+      );
       expect(received?.arguments, <String, Object?>{
         'forceReset': false,
         'financialLimitYearWindowStart': 2014,
         'financialLimitYearWindowEndInclusive': 2038,
       });
+      const selected = YearMonth(year: 2026, month: 10);
+      navigation.navigateToMonth(selected);
+      expect(await startup.seedAndNavigate(), isNull);
+      expect(navigation.state.monthCursor, selected);
     },
   );
 }
