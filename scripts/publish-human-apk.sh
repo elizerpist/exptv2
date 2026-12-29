@@ -66,6 +66,7 @@ grep -Fxq "source=$source_sha" "$work/build/identity.txt"
 grep -Fxq 'lane=fast_fix' "$work/build/identity.txt"
 (cd "$work/build" && sha256sum "$original" | cmp - SHA256SUMS)
 restore "$work/build/$original" "$sha" < <(jq -er '.inputs.signed_delta' "$GITHUB_EVENT_PATH")
+python3 scripts/verify-r50-host.py --apk "$work/$name" --expected-commit "$source_sha"
 # The transfer must preserve every payload entry, including embedded source identity.
 python3 - "$work/build/$original" "$work/$name" "$source_sha" <<'PY'
 import sys, zipfile
@@ -100,10 +101,12 @@ rename_asset() {
     gh api -X PATCH "$assets/$1" -f name="$2" --silent
 }
 if [[ -n "$old" ]]; then rename_asset "$old" "previous-$old.apk"; fi
-if ! rename_asset "$new" "$name"; then
+# Keep the permanent download path while showing the source in the Releases UI.
+label="Fluvi-Human-${source_sha:0:12}.apk"
+if ! gh api -X PATCH "$assets/$new" -f name="$name" -f label="$label" --silent; then
     if [[ -n "$old" ]]; then rename_asset "$old" "$name"; fi
     exit 1
 fi
-gh api "$assets/$new" | jq -e --arg name "$name" --arg digest "sha256:$sha" '
-    .name==$name and .digest==$digest' >/dev/null
+gh api "$assets/$new" | jq -e --arg name "$name" --arg label "$label" --arg digest "sha256:$sha" '
+    .name==$name and .label==$label and .digest==$digest' >/dev/null
 echo "Verified $name from $source_sha, SHA-256 $sha"

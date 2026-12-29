@@ -1,4 +1,5 @@
 name: Fluvi Iteration
+run-name: Fluvi ${{ inputs.lane || 'checks' }} · ${{ github.sha }}
 on:
   pull_request:
     paths-ignore:
@@ -68,6 +69,8 @@ jobs:
       - uses: ./.github/actions/setup-fluvi-flutter
       - name: Verify the routing tests
         run: python3 scripts/test-ci-iteration.py
+      - name: Compare launcher icon with splash artwork
+        run: python3 scripts/test-launcher-icon.py
       - name: Run only selected checks
         id: checks
         env:

@@ -99,6 +99,7 @@ def main():
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--manifest", type=Path)
     inputs.add_argument("--apk", type=Path)
+    parser.add_argument("--expected-commit", help="Require a new build's version and launcher identity")
     args = parser.parse_args()
     definitions = None
     if args.apk:
@@ -114,6 +115,13 @@ def main():
     else:
         manifest = ET.parse(args.manifest).getroot()
     errors = checks(manifest, definitions)
+    if args.expected_commit is not None:
+        version = manifest.get(ANDROID + "versionName", "")
+        if not re.fullmatch("[0-9a-f]{40}", args.expected_commit) or not version.endswith("-" + args.expected_commit[:12]):
+            errors.append(f"versionName {version!r} does not identify the expected commit")
+        app = manifest.find("application")
+        if not app.get(ANDROID + "icon") or app.get(ANDROID + "icon") != app.get(ANDROID + "roundIcon"):
+            errors.append("missing or inconsistent launcher icons")
     for error in errors:
         print(f"FAIL {error}", file=sys.stderr)
     if not errors:

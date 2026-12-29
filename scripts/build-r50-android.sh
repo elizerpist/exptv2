@@ -90,5 +90,5 @@ mkdir -p "$(dirname "$out")"
 mapfile -t outputs < <(find "$stage/host/app/build/outputs/apk/$mode" -maxdepth 1 -name '*.apk' -type f)
 test "${#outputs[@]}" = 1
 cp "${outputs[0]}" "$out"
-python3 scripts/verify-r50-host.py --apk "$out"
+python3 scripts/verify-r50-host.py --apk "$out" --expected-commit "$FLUVI_BUILD_COMMIT"
 sha256sum "$out"
