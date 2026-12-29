@@ -13,7 +13,7 @@ android {
         applicationId = "com.fluvi.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 20
+        versionCode = 21
         versionName = "0.1.6-${sourceCommit.take(12)}"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
