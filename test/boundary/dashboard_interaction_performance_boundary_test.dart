@@ -294,24 +294,24 @@ void main() {
       profileWorkflow,
       contains(
         "run-dashboard-profile:\n"
-        "    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.dashboard-paths.outputs.profile == 'true'\n"
-        "    needs: [test-core, test-flutter, dashboard-paths]\n"
+        "    if: \${{ !cancelled() && (inputs.dashboard_only || (inputs.run_dashboard_profile && needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}\n"
+        "    needs: [test-core, test-flutter]\n"
         "    runs-on: ubuntu-latest",
       ),
       reason:
-          'The current A-J profile must be path-filtered, while still running '
+          'The current profile must be explicitly requested, while still running '
           'in the reproducible Linux KVM benchmark environment.',
     );
     expect(
       profileWorkflow,
       contains(
         "run-dashboard-profile-baseline:\n"
-        "    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_baseline_profile)\n"
+        "    if: \${{ !cancelled() && inputs.run_baseline_profile && (inputs.dashboard_only || (needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}\n"
         "    needs: [test-core, test-flutter]\n"
         "    runs-on: ubuntu-latest",
       ),
       reason:
-          'The historical baseline must stay an explicit manual/nightly '
+          'The historical baseline must stay an explicit manual '
           'comparison, never a normal PR profile gate.',
     );
     expect(

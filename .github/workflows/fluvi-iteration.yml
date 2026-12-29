@@ -1,0 +1,152 @@
+name: Fluvi Iteration
+on:
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.agents/**'
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: Targeted checks, one experimental candidate, or broader integration checks
+        type: choice
+        options: [checks, fast_fix, integration]
+        default: fast_fix
+      scope:
+        description: Changed subsystem; shared for cross-cutting/uncertain changes
+        type: choice
+        options: [auto, orb, dashboard, core, flutter, shared]
+        default: shared
+      base_sha:
+        description: Exact ancestor before this change (recommended; auto widens when needed)
+        required: false
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: iteration-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  iteration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      scope: ${{ steps.checks.outputs.scope }}
+      wa: ${{ steps.checks.outputs.wa }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/**/gradle-wrapper.properties
+      - name: Pin Java 17
+        run: echo "FLUVI_JDK17=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 platforms;android-36 build-tools;36.0.0
+      - uses: ./.github/actions/setup-fluvi-flutter
+      - name: Verify the routing tests
+        run: python3 scripts/test-ci-iteration.py
+      - name: Run only selected checks
+        id: checks
+        env:
+          REQUESTED_SCOPE: ${{ github.event_name == 'pull_request' && 'auto' || inputs.scope }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.base_sha }}
+          LANE: ${{ github.event_name == 'pull_request' && 'checks' || inputs.lane }}
+          FLUVI_BUILD_COMMIT: ${{ github.sha }}
+        run: python3 scripts/ci-iteration.py --scope "$REQUESTED_SCOPE" --base "$BASE_SHA" --lane "$LANE"
+      - uses: actions/setup-java@v5
+        if: github.event_name == 'workflow_dispatch' && inputs.lane != 'checks' && steps.checks.outputs.wa == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the stock WA product SDK
+        if: github.event_name == 'workflow_dispatch' && inputs.lane != 'checks' && steps.checks.outputs.wa == 'true'
+        run: |
+          echo "FLUVI_JDK21=$JAVA_HOME" >> "$GITHUB_ENV"
+          sdkmanager --install 'platforms;android-37.0'
+      - name: Build exactly one experimental Human candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.lane != 'checks'
+        env:
+          FLUVI_BUILD_COMMIT: ${{ github.sha }}
+          FLUVI_PRODUCT_GRADLE_HOME: ${{ runner.temp }}/fluvi-product-gradle
+        run: |
+          test "$(git rev-parse HEAD)" = "$FLUVI_BUILD_COMMIT"
+          bash scripts/build-human-diagnostic-apk.sh
+          mkdir -p iteration-artifact
+          apk=build/app/outputs/flutter-apk/app-profile.apk
+          test -s "$apk"
+          cp "$apk" iteration-artifact/fluvi_EXPERIMENTAL_${GITHUB_SHA:0:12}.apk
+          (cd iteration-artifact && sha256sum *.apk > SHA256SUMS)
+          printf 'source=%s\nscope=%s\nlane=%s\nphysical=UNVERIFIED\n' "$GITHUB_SHA" "${{ steps.checks.outputs.scope }}" "${{ inputs.lane }}" > iteration-artifact/identity.txt
+          if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > iteration-artifact/signer.txt 2>&1; then
+            echo "APK signature present; verify update signer separately." >> iteration-artifact/identity.txt
+          else
+            echo "Unsigned/unverified candidate; established signing and independent verification required before handset delivery." >> iteration-artifact/identity.txt
+          fi
+          cat iteration-artifact/identity.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.lane != 'checks'
+        with:
+          name: fluvi-experimental-${{ github.sha }}
+          path: iteration-artifact/
+          if-no-files-found: error
+          retention-days: 7
+  integration-wa:
+    if: github.event_name == 'workflow_dispatch' && inputs.lane == 'integration' && needs.iteration.outputs.wa == 'true' && (needs.iteration.outputs.scope == 'orb' || needs.iteration.outputs.scope == 'shared')
+    needs: iteration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools build-tools;36.0.0 platforms;android-35
+      - uses: actions/download-artifact@v4
+        with:
+          name: fluvi-experimental-${{ github.sha }}
+          path: iteration-artifact
+      - name: Prepare disposable fixture (never the owner APK)
+        run: |
+          mkdir -p r50-device-evidence
+          (cd iteration-artifact && sha256sum -c SHA256SUMS)
+          apk="iteration-artifact/fluvi_EXPERIMENTAL_${GITHUB_SHA:0:12}.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/fixture.jks" -storepass android -keypass android -alias fixture -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Fluvi Disposable Test'
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/fixture.jks" --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/fixture.apk" "$apk"
+          bash scripts/r49-fixture/build-observer.sh "$RUNNER_TEMP/observer"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/fixture.jks" --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/observer/observer.apk" "$RUNNER_TEMP/observer/observer-unsigned.apk"
+          sha256sum "$apk" "$RUNNER_TEMP/fixture.apk" "$RUNNER_TEMP/observer/observer.apk" > r50-device-evidence/apks.sha256
+          sudo chmod 0666 /dev/kvm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - name: Exercise one WA host on the existing candidate (API 37)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          system-image-api-level: '37.0'
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 2048M
+          disable-animations: false
+          emulator-options: -no-window -gpu swangle -feature -Vulkan -accel on -no-snapshot -noaudio -no-boot-anim -camera-back none -partition-size 4096
+          script: python3 scripts/test-r50-host-device.py "$RUNNER_TEMP/fixture.apk" 37.0 r50-device-evidence --observer "$RUNNER_TEMP/observer/observer.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fluvi-wa-integration-${{ github.sha }}
+          path: r50-device-evidence/
+          if-no-files-found: warn
