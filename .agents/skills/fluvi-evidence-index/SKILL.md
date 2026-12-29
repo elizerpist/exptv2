@@ -1,11 +1,9 @@
 ---
 name: fluvi-evidence-index
-description: Maintain and consult compact active Fluvi debugging state while preserving
-  the engineering journal and immutable raw evidence; use when reviewing or handing
-  off a new round.
+description: Maintain compact active Fluvi debugging state while preserving the engineering journal and immutable raw evidence; use when reviewing or handing off a new round.
 ---
 
 # Fluvi evidence index
-Use `docs/diagnostics/FLUVI_ACTIVE_DEBUG_STATE.md` on coordination branch. Check source head and latest journal heading before using it. Update only with reviewed facts; if stale, read changed entries and trace exact relevant predecessors. Full journal is a historical archive; do not truncate or rewrite it. No repeated full-journal ingestion for a scoped round unless relevant lineage cannot otherwise be resolved or user requests it. Read applicable current policy and pertinent original evidence, not summaries alone.
-- Keep exact tested SHA/package/APK hash and signer status, owner/episode/device/OS/config, frozen input hashes, source/graph/trace coverage, E/H/D ledger, falsified/weak/open hypotheses, and protected milestones. Label source, runtime, optical and causal statements. Never count duplicates or merge mismatched episodes/timebases. Do not copy private raw traces or phone data into public Git.
-- At the end update the active index and append new evidence to the coordination journal, maintaining prior history. No new build, app edit or checkout reset solely to index. Use concise links instead of copying old contracts. Keep reviewer and coder roles distinct; report missing evidence truthfully.
+Follow `docs/diagnostics/DEBUG_PROTOCOL.md`; `DEBUG_STATE.md`, `HYPOTHESES.md` and latest relevant `EXPERIMENTS.md` entries are the live case working set. Verify coordination head and last experiment, actual tested product/APK identity, device, capture config and frozen input digests. Read complete relevant original evidence and source, not all historical documents. Check graph provenance/coverage where relevant; separate source, runtime, optical and causal claims.
+- State holds reviewed facts, remaining questions, exact refs, protected milestones, current mode/decision. Hypotheses carry support, counterevidence, predictions/falsifiers and rejected directions with citations. Experiments append one short entry per result; link raw artifacts privately, preserve previous entries. Never count duplicates or merge mismatched episodes/timebases. Do not commit raw private captures.
+- Keep case state short; retrieve archived material only for named unresolved facts/contracts. Update only reviewed case files; no duplicate append to legacy journal, no product edit/build/reset solely to index. Preserve exact owner acceptance, honest unknowns and reviewer/coder roles. Coordination live case takes precedence over main copy; never overwrite a newer case.

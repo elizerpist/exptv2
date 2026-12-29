@@ -1,0 +1,3 @@
+# FLUVI_SENIOR_DEBUGGING_WORKFLOW_ADDENDUM.md — SUPERSEDED (2026-12-29)
+
+The user-approved [DEBUG_PROTOCOL v3](../DEBUG_PROTOCOL.md) is the sole current debugging workflow. Use [DEBUG_STATE](../DEBUG_STATE.md), [HYPOTHESES](../HYPOTHESES.md) and [EXPERIMENTS](../EXPERIMENTS.md) for the active case. The [original file](../archive/2026-12-29-pre-v3/rules/FLUVI_SENIOR_DEBUGGING_WORKFLOW_ADDENDUM.md) is preserved byte-for-byte as historical technical reference; do not load it routinely or apply old full-journal / 21-part preflight as additional workflow rules. Product contracts, protected milestones, privacy and exact owner acceptance remain in force.
