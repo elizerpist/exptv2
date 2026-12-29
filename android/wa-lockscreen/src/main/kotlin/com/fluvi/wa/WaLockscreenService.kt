@@ -40,12 +40,13 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
     private val platform by lazy { WaSystemReader(this) }
     private val episode = WaWakeEpisode()
+    private var wakeRead: WaWakeRead? = null
     private val wakeRefresh = WaWakeRefresh(
         post = { main.post(it) }, remove = { main.removeCallbacks(it) },
-    ) { received, eventTime ->
+    ) { received, eventTime, subtreeWindow ->
         val type = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         if (checkState(WaSource.ACCESSIBILITY, received, type, eventTime)) {
-            offerScan(WaSource.ACCESSIBILITY, type, received, eventTime)
+            offerScan(WaSource.ACCESSIBILITY, type, received, eventTime, subtreeWindow)
         }
     }
     private var lastState = WaSystemState.UNKNOWN
@@ -155,14 +156,23 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             record(WaStage.FILTERED, WaSource.OTHER_DISPLAY, received, type, eventTime)
             return
         }
-        // Only batch while nothing can be visible. Revoke the old allow immediately,
-        // then read live state and the full scene once for events already queued.
+        // Only batch while nothing can be visible. A late subtree notification can
+        // share a newer full read. All other changes still revoke it immediately.
         if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
             episode.barrier == WaBarrier.OPEN && !episode.entranceAdmitted &&
             !hasOrbAttachment() && ambient?.hasWindow != true && !tracking.awaiting(session) &&
             event.packageName?.toString() in WaLockscreenScene.systemUiPackages
         ) {
-            if (wakeRefresh.offer(callback, eventTime)) {
+            val subtreeWindow = if (Build.VERSION.SDK_INT >= 33 && event.displayId == Display.DEFAULT_DISPLAY &&
+                event.contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+            ) event.windowId else -1
+            // The diagnostic eventTime is zero when capture is off and there is no owner.
+            if (wakeRead?.join(subtreeWindow, event.eventTime) == true) {
+                record(WaStage.FILTERED, WaSource.ACCESSIBILITY, received, type, eventTime)
+                return
+            }
+            if (wakeRefresh.offer(callback, eventTime, subtreeWindow)) {
+                wakeRead = null
                 scanId++
                 scan?.cancel()
                 scan = null
@@ -326,11 +336,18 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         return true
     }
 
-    private fun offerScan(source: WaSource, type: Int = 0, received: Long = 0, eventTime: Long = 0) {
+    private fun offerScan(
+        source: WaSource, type: Int = 0, received: Long = 0, eventTime: Long = 0,
+        subtreeWindow: Int = -1,
+    ) {
         wakeRefresh.cancel()
         val id = ++scanId
         val owner = episode.id
         scan?.cancel()
+        val initial = if (subtreeWindow >= 0 && !episode.entranceAdmitted && !hasOrbAttachment()) {
+            WaWakeRead(subtreeWindow, SystemClock.uptimeMillis())
+        } else null
+        wakeRead = initial
         val powerNode = powerMenuSource?.let(AccessibilityNodeInfo::obtain)
         record(WaStage.SCAN_OFFER, source, type = type, scan = id)
         scan = scope.launch {
@@ -351,6 +368,14 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                 val result = withContext(reader) {
                     val begin = SystemClock.uptimeMillis()
                     val observation = attempt
+                    // Android may cache both the window list and nodes until a callback
+                    // is delivered. Read after invalidating both on the serial reader.
+                    val cleared = initial != null && Build.VERSION.SDK_INT >= 33 && try {
+                        clearCache()
+                    } catch (_: RuntimeException) {
+                        false
+                    }
+                    coroutineContext.ensureActive()
                     val observed = try {
                         if (observation != null) observation.fetchBeginNs = SystemClock.elapsedRealtimeNanos()
                         val windows = if (Build.VERSION.SDK_INT >= 30) {
@@ -368,8 +393,11 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                         Log.w(TAG, "scan failed: ${error.javaClass.simpleName}")
                         WaSceneReading.UNKNOWN
                     }
-                    ScanResult(observed, begin, SystemClock.uptimeMillis())
+                    ScanResult(observed, begin, SystemClock.uptimeMillis(), cleared)
                 }
+                // Only a fresh read can keep covering older events through the
+                // first-add yield. A newer event must still supersede it.
+                if (!result.cacheCleared && wakeRead === initial) wakeRead = null
                 if (capture != null && capture == WaLockscreenCapture.captureId()) {
                     WaLockscreenCapture.record(
                         WaStage.SCAN_RESULT, source, sessionId, owner, window, id,
@@ -408,6 +436,12 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                     finish(WaScanDisposition.GATE_DENIED)
                     return@launch
                 }
+                if (initial?.retryNeeded(result.cacheCleared, result.reading) == true) {
+                    finish(WaScanDisposition.STALE)
+                    // One ordinary (non-sharing) refresh for the delayed notification.
+                    wakeRefresh.offer(received, eventTime)
+                    return@launch
+                }
                 finish(WaScanDisposition.APPLIED)
                 scene = result.scene
                 record(WaStage.SCAN_APPLY, source, type = type, scan = id)
@@ -435,13 +469,16 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                 }
                 throw cancelled
             } finally {
+                if (wakeRead === initial) wakeRead = null
                 WaLockscreenCapture.scanEnded(capture)
                 powerNode?.recycle()
             }
         }
     }
 
-    private data class ScanResult(val reading: WaSceneReading, val begin: Long, val end: Long) {
+    private data class ScanResult(
+        val reading: WaSceneReading, val begin: Long, val end: Long, val cacheCleared: Boolean,
+    ) {
         val scene get() = reading.scene
     }
 
@@ -475,6 +512,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         read: WaGateRead? = null,
     ) {
         wakeRefresh.cancel()
+        wakeRead = null
         if (reason == WaHideReason.POWER_MENU) tracking.discardPending(session)
         val revokedScan = scanId++
         val revoked = scan

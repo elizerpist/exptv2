@@ -6,6 +6,45 @@ void main() {
   const native = 'android/app/src/main/kotlin/com/fluvi/app';
   const wa = 'android/wa-lockscreen/src/main/kotlin/com/fluvi/wa';
 
+  test('late wake invalidations require the same subtree and a fresh read', () {
+    final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
+    final ingress = service
+        .split('override fun onAccessibilityEvent')
+        .last
+        .split('private fun isPowerMenuHint')
+        .first;
+    expect(ingress, contains('event.displayId == Display.DEFAULT_DISPLAY'));
+    expect(
+      ingress,
+      contains(
+        'event.contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE',
+      ),
+    );
+    expect(ingress, contains('join(subtreeWindow, event.eventTime)'));
+    expect(
+      ingress.indexOf('!hasOrbAttachment()'),
+      lessThan(ingress.indexOf('join(subtreeWindow')),
+    );
+    final scan = service.split('private fun offerScan(').last;
+    expect(
+      scan.indexOf('clearCache()'),
+      greaterThan(scan.indexOf('withContext(reader)')),
+    );
+    expect(
+      scan.indexOf('clearCache()'),
+      lessThan(scan.indexOf('windowsOnAllDisplays')),
+    );
+    expect(
+      scan.indexOf('retryNeeded('),
+      greaterThan(scan.indexOf('WaLockscreenScene.RESTRICTED')),
+    );
+    expect(scan.indexOf('retryNeeded('), lessThan(scan.indexOf('showOrb(')));
+    expect(
+      service.split('private fun withdraw(').last,
+      contains('wakeRead = null'),
+    );
+  });
+
   test('only pre-attachment content bursts can defer gate work', () {
     final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
     final ingress = service.split('override fun onAccessibilityEvent').last;
