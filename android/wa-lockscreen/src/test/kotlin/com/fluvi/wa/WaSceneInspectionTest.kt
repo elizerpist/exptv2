@@ -39,27 +39,103 @@ class WaSceneInspectionTest {
         for (shade in listOf(false, true)) {
             val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
             val root = mock(AccessibilityNodeInfo::class.java)
-            val copy = mock(AccessibilityNodeInfo::class.java)
             val child = mock(AccessibilityNodeInfo::class.java)
             `when`(system.root).thenReturn(root)
             `when`(root.packageName).thenReturn("com.android.systemui")
-            `when`(copy.isVisibleToUser).thenReturn(true)
-            `when`(copy.childCount).thenReturn(1)
-            `when`(copy.getChild(0)).thenReturn(child)
+            `when`(root.isVisibleToUser).thenReturn(true)
+            `when`(root.childCount).thenReturn(1)
+            `when`(root.getChild(0)).thenReturn(child)
             `when`(child.isVisibleToUser).thenReturn(true)
             if (shade) `when`(child.viewIdResourceName).thenReturn("com.android.systemui:id/quick_settings_panel")
-            mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
-                nodes.`when`<AccessibilityNodeInfo> { AccessibilityNodeInfo.obtain(root) }.thenReturn(copy)
-                val metadata = mutableListOf<Boolean>()
-                assertEquals(if (shade) WaSceneReading.NODE_RESTRICTION else WaSceneReading.MAIN,
-                    WaLockscreenScene.inspect(listOf(system), null, metadata::add))
-                assertEquals(listOf(false), metadata)
-            }
+            val metadata = mutableListOf<Boolean>()
+            assertEquals(if (shade) WaSceneReading.NODE_RESTRICTION else WaSceneReading.MAIN,
+                WaLockscreenScene.inspect(listOf(system), null, metadata::add))
+            assertEquals(listOf(false), metadata)
             verify(system).root
-            verify(copy).getChild(0)
-            listOf(copy, root, child).forEach { verify(it).recycle() }
+            verify(root).getChild(0)
+            listOf(root, child).forEach { verify(it).recycle() }
             verify(system).recycle()
         }
+    }
+
+    @Test fun visibleVetoStopsBeforeNextSiblingOrAnyQueuedGrandchild() = runBlocking {
+        for (marker in listOf("element:BouncerContent", "com.android.systemui:id/quick_settings_panel", null)) {
+            val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
+            val root = mock(AccessibilityNodeInfo::class.java)
+            val branch = mock(AccessibilityNodeInfo::class.java)
+            val blocked = mock(AccessibilityNodeInfo::class.java)
+            `when`(system.root).thenReturn(root)
+            `when`(root.packageName).thenReturn("com.android.systemui")
+            `when`(root.childCount).thenReturn(3)
+            `when`(root.getChild(0)).thenReturn(branch)
+            `when`(root.getChild(1)).thenReturn(blocked)
+            for (child in listOf(branch, blocked)) {
+                `when`(child.isVisibleToUser).thenReturn(true)
+                `when`(child.childCount).thenReturn(1)
+            }
+            `when`(blocked.viewIdResourceName).thenReturn(marker)
+            val power = if (marker == null) blocked else null
+            val sample = WaWakeSample(1, 1, 0, false) { 1L }
+            assertEquals(WaSceneReading.NODE_RESTRICTION,
+                WaLockscreenScene.inspect(listOf(system), power, sample = sample))
+            assertEquals(2, sample.children)
+            verify(root, never()).getChild(2)
+            verify(branch, never()).getChild(anyInt())
+            verify(blocked, never()).getChild(anyInt())
+            listOf(root, branch, blocked).forEach { verify(it).recycle() }
+            verify(system).recycle()
+        }
+    }
+
+    @Test fun cleanReadUsesTheOwnedRootAndChecksTheLastBranchEvenUnderAnInvisibleRoot() = runBlocking {
+        val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
+        val root = mock(AccessibilityNodeInfo::class.java)
+        val hidden = mock(AccessibilityNodeInfo::class.java)
+        val branch = mock(AccessibilityNodeInfo::class.java)
+        val last = mock(AccessibilityNodeInfo::class.java)
+        `when`(system.root).thenReturn(root)
+        `when`(root.packageName).thenReturn("com.android.systemui")
+        `when`(root.childCount).thenReturn(2)
+        `when`(root.getChild(0)).thenReturn(hidden)
+        `when`(root.getChild(1)).thenReturn(branch)
+        `when`(hidden.childCount).thenReturn(1)
+        `when`(branch.isVisibleToUser).thenReturn(true)
+        `when`(branch.childCount).thenReturn(1)
+        `when`(branch.getChild(0)).thenReturn(last)
+        `when`(last.isVisibleToUser).thenReturn(true)
+        mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
+            assertEquals(WaSceneReading.MAIN, WaLockscreenScene.inspect(listOf(system), null))
+            nodes.verifyNoInteractions()
+        }
+        verify(hidden, never()).getChild(anyInt())
+        verify(last).viewIdResourceName
+        listOf(root, hidden, branch, last).forEach { verify(it).recycle() }
+        verify(system).recycle()
+    }
+
+    @Test fun cancellationInsideChildReadReleasesPendingAndReturnedNodesBeforeInspection() = runBlocking {
+        val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
+        val root = mock(AccessibilityNodeInfo::class.java)
+        val branch = mock(AccessibilityNodeInfo::class.java)
+        val stale = mock(AccessibilityNodeInfo::class.java)
+        `when`(system.root).thenReturn(root)
+        `when`(root.packageName).thenReturn("com.android.systemui")
+        `when`(root.childCount).thenReturn(2)
+        `when`(root.getChild(0)).thenReturn(branch)
+        `when`(branch.isVisibleToUser).thenReturn(true)
+        `when`(branch.childCount).thenReturn(1)
+        val job = launch {
+            val current = coroutineContext[Job]!!
+            `when`(root.getChild(1)).thenAnswer { current.cancel(); stale }
+            WaLockscreenScene.inspect(listOf(system), null)
+            fail("Canceled child lookup returned a decision")
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+        verify(stale, never()).isVisibleToUser
+        verify(branch, never()).getChild(anyInt())
+        listOf(root, branch, stale).forEach { verify(it).recycle() }
+        verify(system).recycle()
     }
 
     @Test fun missingListIsUnknownAndAnEmptyObservedListHasACompletedNegative() = runBlocking {
@@ -90,24 +166,22 @@ class WaSceneInspectionTest {
 
         val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
         val root = mock(AccessibilityNodeInfo::class.java)
-        val copy = mock(AccessibilityNodeInfo::class.java)
         val queued = mock(AccessibilityNodeInfo::class.java)
         `when`(system.root).thenReturn(root)
         `when`(root.packageName).thenReturn("com.android.systemui")
-        `when`(copy.isVisibleToUser).thenReturn(true)
-        `when`(copy.childCount).thenReturn(2)
-        `when`(copy.getChild(0)).thenReturn(queued)
-        `when`(copy.getChild(1)).thenThrow(IllegalStateException("detached"))
-        mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
-            nodes.`when`<AccessibilityNodeInfo> { AccessibilityNodeInfo.obtain(root) }.thenReturn(copy)
-            try {
-                WaLockscreenScene.inspect(listOf(system), null, metadata::add)
-                fail("A throwing node must reach the service's UNKNOWN fallback")
-            } catch (_: IllegalStateException) {
-                assertEquals(listOf(false), metadata)
-            }
+        `when`(root.isVisibleToUser).thenReturn(true)
+        `when`(root.childCount).thenReturn(2)
+        `when`(queued.isVisibleToUser).thenReturn(true)
+        `when`(queued.childCount).thenReturn(1)
+        `when`(root.getChild(0)).thenReturn(queued)
+        `when`(root.getChild(1)).thenThrow(IllegalStateException("detached"))
+        try {
+            WaLockscreenScene.inspect(listOf(system), null, metadata::add)
+            fail("A throwing node must reach the service's UNKNOWN fallback")
+        } catch (_: IllegalStateException) {
+            assertEquals(listOf(false), metadata)
         }
-        listOf(root, copy, queued).forEach { verify(it).recycle() }
+        listOf(root, queued).forEach { verify(it).recycle() }
         verify(system).recycle()
     }
 }

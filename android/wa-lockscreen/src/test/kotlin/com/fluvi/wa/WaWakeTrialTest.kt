@@ -93,24 +93,20 @@ class WaWakeTrialTest {
     @Test fun activeTrialWithoutAnEligibleRootUsesOriginalCredentialRead() = runBlocking {
         val window = mock(AccessibilityWindowInfo::class.java)
         val root = mock(AccessibilityNodeInfo::class.java)
-        val copy = mock(AccessibilityNodeInfo::class.java)
         val credential = mock(AccessibilityNodeInfo::class.java)
         `when`(window.type).thenReturn(AccessibilityWindowInfo.TYPE_SYSTEM)
         `when`(window.root).thenReturn(root)
         `when`(root.packageName).thenReturn("com.android.systemui")
-        `when`(copy.isVisibleToUser).thenReturn(true)
-        `when`(copy.childCount).thenReturn(1)
-        `when`(copy.getChild(0, 36)).thenReturn(null)
-        `when`(copy.getChild(0)).thenReturn(credential)
+        `when`(root.isVisibleToUser).thenReturn(true)
+        `when`(root.childCount).thenReturn(1)
+        `when`(root.getChild(0, 36)).thenReturn(null)
+        `when`(root.getChild(0)).thenReturn(credential)
         `when`(credential.isVisibleToUser).thenReturn(true)
         `when`(credential.viewIdResourceName).thenReturn("element:BouncerContent")
         val sample = WaWakeSample(2, 4, 60, true) { 101L }
-        mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
-            nodes.`when`<AccessibilityNodeInfo> { AccessibilityNodeInfo.obtain(root) }.thenReturn(copy)
-            assertEquals(WaSceneReading.NODE_RESTRICTION,
-                WaLockscreenScene.inspect(listOf(window), null, sample = sample))
-        }
-        verify(copy, never()).getChild(0, 36)
+        assertEquals(WaSceneReading.NODE_RESTRICTION,
+            WaLockscreenScene.inspect(listOf(window), null, sample = sample))
+        verify(root, never()).getChild(0, 36)
         assertEquals(0, sample.missing)
         assertEquals(1, sample.children)
         verify(credential).recycle()
@@ -121,29 +117,25 @@ class WaWakeTrialTest {
             for (active in listOf(false, true)) {
                 val system = mock(AccessibilityWindowInfo::class.java)
                 val root = mock(AccessibilityNodeInfo::class.java)
-                val copy = mock(AccessibilityNodeInfo::class.java)
                 val child = mock(AccessibilityNodeInfo::class.java)
                 `when`(system.type).thenReturn(AccessibilityWindowInfo.TYPE_SYSTEM)
                 `when`(system.root).thenReturn(root)
                 `when`(root.packageName).thenReturn(pkg)
-                `when`(copy.isVisibleToUser).thenReturn(true)
-                `when`(copy.childCount).thenReturn(1)
-                `when`(copy.getChild(0)).thenReturn(child)
-                `when`(copy.getChild(0, 36)).thenReturn(child)
+                `when`(root.isVisibleToUser).thenReturn(true)
+                `when`(root.childCount).thenReturn(1)
+                `when`(root.getChild(0)).thenReturn(child)
+                `when`(root.getChild(0, 36)).thenReturn(child)
                 `when`(child.isVisibleToUser).thenReturn(true)
                 `when`(child.viewIdResourceName).thenReturn("com.android.systemui:id/quick_settings_panel")
                 var now = 100L
                 val sample = WaWakeSample(2, 4, 60, active) { ++now }
-                mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
-                    nodes.`when`<AccessibilityNodeInfo> { AccessibilityNodeInfo.obtain(root) }.thenReturn(copy)
-                    assertEquals(WaSceneReading.NODE_RESTRICTION,
-                        WaLockscreenScene.inspect(listOf(system), null, sample = sample))
-                }
-                verify(copy, never()).getChild(0, 36)
-                verify(copy).getChild(0)
+                assertEquals(WaSceneReading.NODE_RESTRICTION,
+                    WaLockscreenScene.inspect(listOf(system), null, sample = sample))
+                verify(root, never()).getChild(0, 36)
+                verify(root).getChild(0)
                 verify(system).root
                 verify(system).recycle()
-                listOf(root, copy, child).forEach { verify(it).recycle() }
+                listOf(root, child).forEach { verify(it).recycle() }
                 assertEquals(1L, sample.childNs)
                 assertEquals(1L, sample.rootNs)
             }

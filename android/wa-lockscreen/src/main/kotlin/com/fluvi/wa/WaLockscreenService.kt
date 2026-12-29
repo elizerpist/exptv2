@@ -798,28 +798,45 @@ internal enum class WaLockscreenScene {
             root: AccessibilityNodeInfo, powerNode: AccessibilityNodeInfo?, sample: WaWakeSample?,
         ): Boolean {
             val pending = ArrayDeque<AccessibilityNodeInfo>()
-            pending.add(AccessibilityNodeInfo.obtain(root))
+            val context = coroutineContext
+
+            // inspect owns the root. The queue holds only nodes with children.
+            fun release(node: AccessibilityNodeInfo) {
+                if (node !== root) node.recycle()
+            }
+
+            // Check in breadth-first order as nodes arrive, before another Binder call.
+            fun vetoOrEnqueue(node: AccessibilityNodeInfo): Boolean {
+                var queued = false
+                try {
+                    context.ensureActive()
+                    val visible = node.isVisibleToUser
+                    if (!visible && node != root) return false
+                    if (visible && node.viewIdResourceName in restrictedIds) return true
+                    if (node.childCount == 0) return false
+                    if (visible && powerNode != null && node == powerNode) return true
+                    pending.addLast(node)
+                    queued = true
+                    return false
+                } finally {
+                    if (!queued) release(node)
+                }
+            }
+
             try {
+                if (vetoOrEnqueue(root)) return true
                 while (pending.isNotEmpty()) {
-                    coroutineContext.ensureActive()
-                    val node = pending.removeFirst()
-                    try {
-                        if (node.isVisibleToUser) {
-                            if (node.viewIdResourceName in restrictedIds) return true
-                            if (powerNode != null && node.childCount > 0 && node == powerNode) return true
-                        } else if (node != root) continue
-                        repeat(node.childCount) { index ->
-                            coroutineContext.ensureActive()
-                            val child = if (sample == null) node.getChild(index) else sample.child { node.getChild(index) }
-                            child?.let(pending::addLast)
-                        }
-                    } finally {
-                        node.recycle()
+                    val parent = pending.first()
+                    repeat(parent.childCount) { index ->
+                        context.ensureActive()
+                        val child = if (sample == null) parent.getChild(index) else sample.child { parent.getChild(index) }
+                        if (child != null && vetoOrEnqueue(child)) return true
                     }
+                    release(pending.removeFirst())
                 }
                 return false
             } finally {
-                pending.forEach { it.recycle() }
+                pending.forEach(::release)
             }
         }
     }

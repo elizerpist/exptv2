@@ -73,7 +73,6 @@ class WaDisplayWakeTest {
             val current = mock(AccessibilityWindowInfo::class.java)
             val stale = mock(AccessibilityNodeInfo::class.java)
             val fresh = mock(AccessibilityNodeInfo::class.java)
-            val copy = mock(AccessibilityNodeInfo::class.java)
             val child = mock(AccessibilityNodeInfo::class.java)
             `when`(old.type).thenReturn(AccessibilityWindowInfo.TYPE_SYSTEM)
             `when`(current.type).thenReturn(AccessibilityWindowInfo.TYPE_SYSTEM)
@@ -85,19 +84,16 @@ class WaDisplayWakeTest {
             }
             `when`(current.root).thenReturn(fresh)
             `when`(fresh.packageName).thenReturn("com.android.systemui")
-            `when`(copy.isVisibleToUser).thenReturn(true)
-            `when`(copy.childCount).thenReturn(1)
-            `when`(copy.getChild(0)).thenReturn(child)
+            `when`(fresh.isVisibleToUser).thenReturn(true)
+            `when`(fresh.childCount).thenReturn(1)
+            `when`(fresh.getChild(0)).thenReturn(child)
             `when`(child.isVisibleToUser).thenReturn(true)
             if (blocked) `when`(child.viewIdResourceName).thenReturn("element:BouncerContent")
-            mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
-                nodes.`when`<AccessibilityNodeInfo> { AccessibilityNodeInfo.obtain(fresh) }.thenReturn(copy)
-                val result = gate.inspect(read, { true }) { pending ->
-                    val w = if (pending == null) current else old
-                    WaLockscreenScene.inspect(listOf(w), null, sample = read, pending = pending)
-                }
-                assertEquals(if (blocked) WaSceneReading.NODE_RESTRICTION else WaSceneReading.MAIN, result)
+            val result = gate.inspect(read, { true }) { pending ->
+                val w = if (pending == null) current else old
+                WaLockscreenScene.inspect(listOf(w), null, sample = read, pending = pending)
             }
+            assertEquals(if (blocked) WaSceneReading.NODE_RESTRICTION else WaSceneReading.MAIN, result)
             assertEquals(2, read.roots)
             assertEquals(1, read.children)
             verify(stale).recycle()
