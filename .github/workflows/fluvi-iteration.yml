@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       lane:
-        description: Targeted checks, one experimental candidate, or broader integration checks
+        description: Checks, one candidate, integration, or transfer an already signed APK
         type: choice
-        options: [checks, fast_fix, integration]
+        options: [checks, fast_fix, integration, publish_human]
         default: fast_fix
       scope:
         description: Changed subsystem; shared for cross-cutting/uncertain changes
@@ -26,6 +26,15 @@ on:
         description: Populate an untouched Human test ledger with sample transactions
         type: boolean
         default: false
+      human_run_id:
+        description: Existing successful Human build run (publish_human only)
+        type: string
+      signed_sha256:
+        description: SHA-256 of the locally signed APK (publish_human only)
+        type: string
+      signed_delta:
+        description: Public zstd transfer from scripts/publish-human-apk.sh, never a private key
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -33,6 +42,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   iteration:
+    if: inputs.lane != 'publish_human'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -104,7 +114,7 @@ jobs:
           name: fluvi-experimental-${{ github.sha }}
           path: iteration-artifact/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.lane == 'fast_fix' && 1 || 7 }}
   integration-wa:
     if: github.event_name == 'workflow_dispatch' && inputs.lane == 'integration' && needs.iteration.outputs.wa == 'true' && (needs.iteration.outputs.scope == 'orb' || needs.iteration.outputs.scope == 'shared')
     needs: iteration
@@ -156,3 +166,19 @@ jobs:
           name: fluvi-wa-integration-${{ github.sha }}
           path: r50-device-evidence/
           if-no-files-found: warn
+  publish-human:
+    if: github.event_name == 'workflow_dispatch' && inputs.lane == 'publish_human' && github.repository == 'elizerpist/exptv2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    concurrency: fluvi-human-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Transfer the verified locally signed Human APK to its prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-human-apk.sh receive

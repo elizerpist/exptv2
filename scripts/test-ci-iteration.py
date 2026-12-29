@@ -22,6 +22,18 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(ci.select_scope("shared", ["android/wa-lockscreen/X.kt"]), "shared")
         self.assertEqual(ci.select_scope("auto", []), "shared")
         self.assertEqual(ci.select_scope("orb", []), "orb") # manual and disclosed
+    def test_manual_human_transfer_does_not_build_or_create_artifacts(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/fluvi-iteration.yml").read_text()
+        self.assertIn("if: inputs.lane != 'publish_human'", workflow)
+        job = workflow.split("\n  publish-human:\n", 1)[-1]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.lane == 'publish_human'", job)
+        self.assertNotIn("upload-artifact", job)
+        self.assertNotIn("build-human-diagnostic", job)
+        self.assertEqual(workflow.count("contents: write"), 1)
+        self.assertIn("contents: write", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn("scripts/publish-human-apk.sh", job)
     def test_workflow_gates(self):
         root = Path(__file__).resolve().parents[1]
         fast = (root / ".github/workflows/fluvi-iteration.yml").read_text()
