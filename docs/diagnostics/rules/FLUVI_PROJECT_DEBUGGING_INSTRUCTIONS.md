@@ -71,3 +71,21 @@ A részhiba javítása, automatizált igazolása, APK elkészülte és fizikai
 elfogadása külön státusz. Fizikai elfogadást kizárólag az exact APK-ra adott
 felhasználói visszajelzés adhat. Addig:
 **PHYSICAL VALIDATION — PENDING, USER ONLY**.
+
+
+## 2026-12-29 — Hatályos skill- és workflow-kiegészítés
+
+A tulajdonos kérésére az új `AGENTS.md` és a Fluvi task-mode skillek
+irányítják a munkafolyamatot. A régi 2.2/1.3/1.0 szabályok és a 21 részes
+handoff bizonyítási, privacy és regressziós követelményei megmaradnak.
+A teljes történeti journal automatikus újraolvasása és a 21 rész kötelező
+ismétlése kis EVIDENCE_COLLECTION körben helyett az aktuális állapotindex,
+a teljes releváns log, az aktuális journal-rész és hivatkozott előzmények
+ellenőrzése, plusz pontos kísérleti adatlap szükséges. Ha hiányzik vagy
+ellentmondásos a lineage, bővítsd az auditot a szükséges teljes anyagra.
+Ez a módosítás minden régebbi preflight teljes-journal-ismétlési és
+redundáns tervezési utasítását ebben a szűk módban felülírja.
+Egy összetett implementációhoz a teljes handoff továbbra is rendelkezésre áll.
+Nem jogosít fel új runtime-változtatásra vagy buildre, nem lazítja a fizikai
+elfogadási feltételeket, nem változtatja meg a R56 optikai mérési tervét.
+A külön ChatGPT-projektbe feltöltött régi másolatokat ezen commit nem frissíti.

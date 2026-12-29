@@ -1,13 +1,11 @@
 ---
 name: ponytail-review
-description: >
-  Quality review of a change: is the logic right, is it safe, does it hold
-  under real load, is risky code tested, is it fast enough, and is every line
-  needed. Reads the connected code, not only the diff. Each finding is
-  explained in plain English. Use for "review this", "code review", "review
-  the last commit", "review my PR", "is this over-engineered", /ponytail-review.
+description: Explicit optional lean code review of an approved change; not a root-cause
+  or physical-acceptance verdict.
 ---
 
+## Fluvi scope
+Review the scoped diff and affected behavior. No “Ship” verdict for unqualified physical behavior; distinguish code findings from phone acceptance. Do not auto-implement suggestions.
 Review a change like the senior developer who will be paged when it breaks.
 Order of importance: correct, safe, holds under load, tested, fast, lean.
 Lean still matters: every extra line must be read, tested and fixed later.
