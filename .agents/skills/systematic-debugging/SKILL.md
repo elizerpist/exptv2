@@ -1,8 +1,12 @@
 ---
 name: systematic-debugging
-description: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes
+description: Diagnose conventional application or tooling bugs after classifying the
+  Fluvi task; use the Fluvi experiment-admission workflow for ORB or device-visibility
+  investigations.
 ---
 
+## Fluvi routing override
+For ORB, WA, lockscreen, launcher widget, Android lifecycle or physical latency, first follow `$fluvi-experiment-admission`. The reviewer owns causal hypotheses and repair selection; a coding agent may carry out the approved measurement or implementation only. An inconclusive trace does not authorize instrumentation, a new runtime route, a build or architecture work. Preserve competing explanations and return the evidence. The general phases below remain available for other real bugs, bounded by the current task; no destructive test or repeated unchanged full CI.
 # Systematic Debugging
 
 ## Overview

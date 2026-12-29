@@ -1,8 +1,11 @@
 ---
 name: brainstorming
-description: "You MUST use this before any creative work - creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements and design before implementation."
+description: Explicit new feature or unresolved design exploration; not for an approved
+  Fluvi measurement or implementation handoff.
 ---
 
+## Fluvi scope
+The root AGENTS.md selects the workflow; do not trigger this workflow for an evidence-only R56 round, instruction update, or already approved scoped handoff. Do not demand redundant approvals, build, merge or create a separate plan solely because the skill is installed.
 # Brainstorming Ideas Into Designs
 
 Help turn ideas into fully formed designs and specs through natural collaborative dialogue.

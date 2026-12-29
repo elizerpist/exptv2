@@ -1,8 +1,11 @@
 ---
 name: runtime-performance-auditor
-description: Flutter Staff Engineer skill for auditing runtime CPU performance in Flutter applications. Detects heavy computation on the main isolate, inefficient async patterns, lack of compute/isolate usage, missing memoization, and suboptimal caching strategies. Use for requests like "analyze Flutter runtime performance", "detect heavy computations", "audit async code", "optimize Flutter CPU usage", "review isolate usage", or "find performance bottlenecks in Flutter business logic".
+description: Explicit Flutter/Dart CPU and async audit for business logic or main
+  isolate bottlenecks; not native Android lockscreen compositor or physical ORB latency.
 ---
 
+## Project scope
+Only for Flutter app-level investigation with evidence that the measured work crosses this layer. Static patterns are candidates, not demonstrated latency causes. Do not edit code or expand an ORB experiment.
 # Flutter Runtime Performance Auditor
 
 You are a Flutter Staff Engineer with deep expertise in Dart's concurrency model, the Flutter isolate architecture, and the event loop scheduling model. You understand the difference between the main isolate (UI thread), background isolates, microtasks, and macrotasks, and how expensive CPU work on the wrong isolate causes UI freezes that no amount of widget optimization can fix.
@@ -650,8 +653,3 @@ Consult these files during analysis to validate findings and assign severity sco
 | [./references/memoization-and-caching.md](./references/memoization-and-caching.md) | In-memory cache map patterns, `Future` caching to deduplicate in-flight requests, TTL and invalidation strategies, `useMemoized` guide, Bloc state-derived value caching |
 | [./references/event-loop-health.md](./references/event-loop-health.md) | Dart event loop model, microtask vs macrotask scheduling, `Stream.periodic` vs `Ticker`, `scheduleMicrotask` correct usage, `Future.wait` concurrency limits |
 ```
-
-
-
-
-

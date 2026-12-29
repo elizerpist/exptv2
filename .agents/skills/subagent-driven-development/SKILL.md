@@ -1,8 +1,11 @@
 ---
 name: subagent-driven-development
-description: Use when executing implementation plans with independent tasks in the current session
+description: Explicit authorized independent implementation tasks; not for a single
+  coupled Fluvi ORB lifecycle experiment.
 ---
 
+## Fluvi scope
+The root AGENTS.md selects the workflow; do not trigger this workflow for an evidence-only R56 round, instruction update, or already approved scoped handoff. Do not demand redundant approvals, build, merge or create a separate plan solely because the skill is installed.
 # Subagent-Driven Development
 
 Execute plan by dispatching a fresh implementer subagent per task, a task review (spec compliance + code quality) after each, and a broad whole-branch review at the end.

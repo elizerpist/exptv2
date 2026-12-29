@@ -1,8 +1,11 @@
 ---
 name: executing-plans
-description: Use when you have a written implementation plan to execute in a separate session with review checkpoints
+description: Explicit execution of a new approved plan; no duplicate plan for existing
+  Fluvi reviewer handoff.
 ---
 
+## Fluvi scope
+The root AGENTS.md selects the workflow; do not trigger this workflow for an evidence-only R56 round, instruction update, or already approved scoped handoff. Do not demand redundant approvals, build, merge or create a separate plan solely because the skill is installed.
 # Executing Plans
 
 ## Overview

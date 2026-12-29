@@ -1,8 +1,11 @@
 ---
 name: writing-plans
-description: Use when you have a spec or requirements for a multi-step task, before touching code
+description: Explicit planning of a new multi-step implementation without an existing
+  approved plan; not for already approved Fluvi handoffs.
 ---
 
+## Fluvi scope
+The root AGENTS.md selects the workflow; do not trigger this workflow for an evidence-only R56 round, instruction update, or already approved scoped handoff. Do not demand redundant approvals, build, merge or create a separate plan solely because the skill is installed.
 # Writing Plans
 
 ## Overview

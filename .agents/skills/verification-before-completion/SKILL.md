@@ -1,8 +1,12 @@
 ---
 name: verification-before-completion
-description: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always
+description: Verify the specific claim for Fluvi with exact source/artifact identities
+  and appropriate fresh or already-matching evidence; report unobserved physical outcomes
+  independently.
 ---
 
+## Fluvi routing override
+Verify newly changed behavior with fresh appropriate evidence. Reuse an immutable, previously verified result only if source SHA, artifact bytes, configuration, test and requested claim match; label it as reused. Do not rerun an unchanged failing full CI or rebuild solely to repeat an already verified result. An evidence-only task completes on valid measurements (including honest INCONCLUSIVE); it never claims product repaired. Keep implementation, automated qualification, signed downloadable APK and physical user acceptance separate. The instruction below to rerun a command for every statement applies only to claims requiring a new execution; it does not invalidate pinned matching evidence.
 # Verification Before Completion
 
 ## Overview

@@ -1,8 +1,11 @@
 ---
 name: finishing-a-development-branch
-description: Use when implementation is complete, all tests pass, and you need to decide how to integrate the work - guides completion of development work by presenting structured options for merge, PR, or cleanup
+description: Explicit integration/merge decision after implementation and checks;
+  not for an evidence-only experiment.
 ---
 
+## Fluvi scope
+The root AGENTS.md selects the workflow; do not trigger this workflow for an evidence-only R56 round, instruction update, or already approved scoped handoff. Do not demand redundant approvals, build, merge or create a separate plan solely because the skill is installed.
 # Finishing a Development Branch
 
 ## Overview

@@ -1,8 +1,12 @@
 ---
 name: structuring-apps
-description: Use when planning, modifying, or writing any application code, including small edits, feature work, UI, data/state changes, refactors, and bug fixes, especially when a new implementation could duplicate an existing engine, workflow, resolver, formatter, visual token, or UI component.
+description: Plan or change Fluvi application code with explicit state ownership,
+  UI/domain boundaries and reuse. Not for evidence-only diagnosis, skill edits, or
+  approved narrow experiment without production changes.
 ---
 
+## Fluvi scope first
+Follow the root AGENTS.md route. This skill applies to approved application implementation/refactoring, not EVIDENCE_COLLECTION, trace analysis, test-only tooling, documentation, or skill changes. For an already approved narrow ORB experiment use the compact ownership/reuse and focused structure check; do not broaden the change to structural migration. New structural changes need reviewer-approved scope. The existing UI, domain, persistence and regression contracts below remain in force for actual feature work.
 # Structuring Apps
 
 ## Core rule

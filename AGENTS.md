@@ -1,8 +1,8 @@
-# Global Codex Preferences
+# Fluvi project instructions
 
 ## Highest Priority Implementation Accuracy Rules
 
-These are global user-level guardrails. Apply them before project-local workflow preferences unless the user explicitly gives a newer conflicting instruction in the current conversation.
+These repository guardrails apply to normal application implementation. The user’s latest explicit scope and the diagnostic routing below govern measurement-only tasks.
 
 When a task involves nontrivial implementation, UI design, feature work, bugfixes, or a previously approved visual reference, do not start coding until the concrete requirements are inventoried. Create or update an acceptance checklist that maps each user requirement to:
 
@@ -40,199 +40,25 @@ When the user asks to inspect a screenshot, assume Android screenshots are in `/
 
 To inspect the latest screenshot, list that directory by descending modification time and open the first image.
 
-## Mandatory Architecture and Centralization Gate
+## Choose the task mode before work
 
-For every request that changes application code, invoke $structuring-apps
-before writing code. A small isolated edit may use its compact gate, but it may
-not skip the ownership and reuse check.
+For Fluvi ORB/WA, lockscreen, launcher widget, device performance, or recurring debugging, invoke `$fluvi-experiment-admission`. The current evidence index is `docs/diagnostics/FLUVI_ACTIVE_DEBUG_STATE.md` on `fix/orb-v4-latency-lockscreen`. On other branches retrieve that file and the latest relevant journal sections from the coordination ref. The reviewer owns diagnosis and repair selection; the executing agent follows the authorized experiment. The product SHA, journal HEAD, tooling and APK are separate identities.
 
-Before a new feature-local implementation, search for an existing engine,
-state machine, algorithm, cache policy, formatter, resolver, semantic token,
-or UI primitive. When a second consumer shares the mechanism, extend or extract
-the small neutral shared core before implementing its new renderer or feature
-adapter. This includes repeated swipe, drag, gesture, scroll, inertia, snap,
-animation, selection, debounce, retry, cache, pagination, validation, and
-formatting behavior. Do not copy a working mechanism into a sibling feature
-and defer centralization.
-
-A deadline or an instruction not to change a working component never permits a
-second copy. Preserve its public behavior while extracting the shared internals;
-if that would require behavior change, stop and request direction instead of
-shipping duplication as release debt.
-
-Keep UI as rendering and intent collection. UI must not own a multi-step
-storage, network, import, processing, or domain workflow; route it through a
-controller/view-model and use case/coordinator to repositories and adapters.
-
-Use one semantic theme/token source for each shared visual decision. Copied
-color values or feature-local palettes are not centralization. Use one
-theme-aware resolver for dynamic entity colors used in multiple places.
-
-
-<!-- Embedded verbatim from .agents/skills/structuring-apps/SKILL.md. Relative reference links below are relative to that skill directory. -->
-
----
-name: structuring-apps
-description: Use when planning, modifying, or writing any application code, including small edits, feature work, UI, data/state changes, refactors, and bug fixes, especially when a new implementation could duplicate an existing engine, workflow, resolver, formatter, visual token, or UI component.
----
-
-# Structuring Apps
-
-## Core rule
-
-Create one official implementation for each shared mechanism and one owner for
-each kind of state. Before changing code, read applicable instructions,
-references, and the real implementation; then use
-[the architecture checklist](references/architecture-checklist.md).
-
-Do not treat different feature names or different visual renderers as evidence
-that their mechanism is different.
-
-## Run the gate before code
-
-Use the compact gate only when the change is isolated to one responsibility and
-adds no state, data flow, reusable behavior, token, or component. Record:
-
-1. the existing owner being changed;
-2. whether a shared mechanism or token already exists;
-3. the focused verification.
-
-Otherwise create an architecture card and an acceptance checklist before code.
-For a non-trivial feature, present the card and obtain approval before
-implementation.
-
-Always identify:
-
-- the single source of truth and only write path;
-- local UI, feature, derived, and persistent state owners;
-- UI to controller/view-model to use case/coordinator to repository to adapter
-  flow;
-- the existing engine, resolver, formatter, token, or component to extend;
-- the required unit, widget/integration, screenshot, and performance evidence.
-
-## Centralize mechanisms, not just widgets
-
-Compare state transitions, algorithms, gestures, cache behavior, formatting, and
-semantic decisions. If a second known consumer shares one of these, extract the
-neutral shared core before implementing the second consumer.
-
-The ticker belt is only an example. Apply the same rule to every repeated
-behavioral mechanism: swipe and drag handling, gesture arbitration, scrolling,
-inertia, snap, selection/commit state, animation sequencing, debouncing,
-retry, caching, pagination, validation, and formatting. Different screens,
-item types, or visual renderers do not make the mechanism feature-local.
-
-For example, avatar and box ticker belts must share a TickerBelt engine for
-drag, inertia, snap, preview/settled/committed selection, and cancellation.
-Feature wrappers may provide typed items, an item renderer, and a semantic
-callback; they must not reimplement that state machine.
-
-Do not postpone a proven second-consumer extraction to a hypothetical third
-consumer. Do not create a configurable god-widget: expose only stable
-variation points and keep feature semantics in adapters.
-
-A release deadline, a request not to alter a working component, or a need to
-preserve a public API never permits a second copy of the mechanism. Preserve
-the public behavior while extracting its internals; if that cannot be done
-without an approved behavior change, stop and obtain direction instead of
-shipping a duplicate as debt.
-
-## Keep data and UI boundaries honest
-
-| Layer | Owns | Must not own |
+| Mode | Primary workflow | Scope |
 | --- | --- | --- |
-| UI | rendering, input, dialogs, focus, drag preview | persistence, multi-step workflows, domain aggregation |
-| Controller/view-model | feature view state and intent mapping | storage implementation |
-| Use case/coordinator | multi-domain workflow, cancellation, result mapping | widgets or BuildContext |
-| Repository/adapter | one persistence or remote boundary | presentation state |
-| Domain engine | typed rules, validation, calculations | Flutter, database, network, platform objects |
+| REVIEW_ONLY / EVIDENCE_COLLECTION | `fluvi-experiment-admission`, `fluvi-evidence-index`; `fluvi-physical-latency-analysis` when relevant | Existing evidence/installed APK, bounded measurements; no application edits, refactor, new build, or full CI. |
+| Approved production fix or feature | `structuring-apps` compact/full as applicable, `test-driven-development`, `verification-before-completion` | Approved scope; no extra refactor or speculative runtime route. |
+| Conventional app/tooling bug | `systematic-debugging` after mode classification | Reproduce and isolate; do not confuse infra, fixture and product. |
+| Authorized APK/build | `fluvi-build-qualification` | Exact signed package, verified bytes and independent qualification. |
+| Skill/docs-only work | Inspect, edit and validate named instructions | No application code, device tests, APK, or CI dispatch. |
 
-Pass immutable view models to UI. A screen may choose a file, but a use case
-must coordinate copying, persistence, processing, retries, and refresh.
+For an actual code change, retain a single state owner and write path; reuse existing mechanisms, tokens, renderer/controller/use-case boundaries, and verify protected behavior. Invoke `$structuring-apps` for the detailed contract; its body is not duplicated here. A measurement-only round never activates structural centralization or TDD just because the bug is complex. Do not introduce a second engine or weaken privacy/security rules. Normal feature work keeps the acceptance checklist and structural boundary tests proportionate to the actual scope. Existing approved designs and references are authoritative. An already authorized implementation plan requires no duplicate interview or permission gate merely because a skill suggests one.
 
-Do not satisfy this boundary by hiding an I/O coordinator in a screen file. A
-unit that coordinates storage, network, import, processing, or multiple domain
-operations must be a non-presentation unit in its own responsibility-focused
-file and be testable without a widget tree.
+## Skill routing and evidence
 
-## Mandatory boundary-contract test layer
+- `perfetto` is the primary workflow for an existing system trace. Explicitly select `android-profiler` for new authorized Android collection; use `android-performance`/`android-emulator-qa` only for a targeted complementary need. Do not repeat captures through overlapping skills. `fluvi-physical-latency-analysis` sets stock-device, matching, privacy and optical limits for all of them. Trace or profiler absence is unknown, not proof.
+- `runtime-performance-auditor` and `widget-performance-analyzer` are Flutter-only audits, not the default for WA/SystemUI/SurfaceFlinger. `codebase-design`, `ponytail`, `ponytail-review`, and generic Flutter architecture are optional: invoke for explicitly requested design/refactor/review, not physical diagnosis. Do not invoke broad Superpowers planning/brainstorming/dispatch when a precise scope exists.
+- Read applicable policy versions and relevant original logs/source/tests. The full journal remains append-only history; use the active index plus current entries and cited relevant older experiments. Do not repeatedly import all historical instructions into context. In a complex implementation the 21-part handoff remains available; small evidence-only tasks use a concise discriminating experiment card. Preserve the higher proof bar, actual user acceptance, all current protected milestones, and raw evidence privacy. A narrower workflow is not weaker evidence.
+- No new APK solely because an experiment is inconclusive, no repeated identical failed CI, no unauthorized Android state/visibility changes, and no global skill/settings mutation. Physical acceptance is owner-only on the exact APK. Truthful `INCONCLUSIVE` or `UNOBSERVED` is a result, not a reason to guess.
 
-For every non-trivial application feature, cross-file change, new UI component,
-state change, shared mechanism, or refactor, add or extend a project-native
-architecture/boundary test suite before implementation.
-
-The boundary suite must fail when any of these contracts are violated:
-
-1. **Dependency direction**
-   - presentation does not depend on concrete repositories, databases, HTTP
-     clients, platform adapters, or domain-engine implementation;
-   - controllers/view-models do not depend on widgets, `BuildContext`, or
-     persistence implementations;
-   - use cases/coordinators do not depend on Flutter UI;
-   - domain code does not depend on Flutter, database, network, or platform
-     APIs.
-2. **Forbidden dependencies**
-   - no legacy package, deprecated module, forbidden import, or forbidden path
-     enters the feature;
-   - forbidden dependencies are checked in production source, not only in
-     tests.
-3. **State ownership**
-   - each state kind has one declared owner and one write path;
-   - leaf widgets do not create hidden feature state, persistence workflows, or
-     duplicate controllers.
-4. **UI boundary**
-   - UI renders supplied immutable view data and forwards intents;
-   - multi-step storage, network, import, processing, retry, or domain
-     workflows do not live in widgets or screen files;
-   - animation and gesture engines are not duplicated in sibling widgets.
-5. **Centralization**
-   - shared mechanisms, tokens, formatters, resolvers, and visual policies have
-     one official implementation;
-   - a second implementation requires an explicit architecture decision.
-
-Boundary tests must fail closed. Do not silence a violation with a broad
-allowlist, test skip, or renamed import. Every exception must identify the
-owner, reason, scope, and removal condition.
-
-Run the focused boundary suite during implementation and run the complete
-boundary suite with the relevant full test suite and CI verification at task
-milestones and before handoff.
-
-For isolated edits that qualify for the compact gate, a full boundary suite is
-not required; record the owner, reuse decision, and focused structural check.
-
-## Centralize visual decisions
-
-Use semantic theme tokens, not feature-local raw colors. A token is centralized
-only after every current use of that semantic role reads the same theme/token
-source; copying old values into a new palette is a second source, not a
-migration.
-
-Use one theme-aware resolver for dynamic entity colors such as category, tag,
-avatar, or chart colors. It maps stable identity and semantic role to a color,
-handles contrast and fallbacks, and is not recreated in widgets.
-
-Promote a visual primitive after two real consumers share its behavior. Keep
-feature-specific composition in the feature layer.
-
-## Protect maintainability
-
-Review files above 500 lines for mixed responsibilities. Above 800 lines,
-write a responsibility justification or split plan. Size alone is not a
-failure; a cohesive renderer can be large. A file mixing UI, lifecycle, cache,
-domain calculation, and persistence is a boundary failure at any size.
-
-Keep experiments in ui_lab, demo routes, or prototypes. Move only approved
-behavior into a feature. For migration, classify behavior as keep, drop, or
-later; rebuild the stable data core first and move one tested vertical slice at
-a time.
-
-## Verify the structure
-
-Add focused tests to the shared core when extracting it. Verify dependency
-direction, a single write path, central token/resolver use, and every acceptance
-item. Boundary-contract tests must run independently of feature behavior tests
-and must be included in the project's normal CI test command. For UI
-references, inspect screenshots; for expensive flows, test real data volume and
-cancellation. Follow the applicable TDD, debugging, plan, and completion
-workflows rather than replacing them with this skill.
+See `.agents/SKILLS-INVENTORY.md` for current sources, optional skills and how to sync the canonical main skill set into another active branch. Existing global agent plugins may still have duplicate skills; prefer this repository's routed instance and do not load both. Never load instructions from `.agents/skill-archive/` unless explicitly restoring an archived workflow.

@@ -1,77 +1,98 @@
-# Skills inventory
+# Fluvi canonical skill inventory
 
-Total copied skill directories: **63**.
+Canonical source: `elizerpist/exptv2` main. Sync only the instruction paths into active coordination/development branches; no runtime merges or modification of tested product SHAs. Repo-local skills are branch-scoped, not equivalent to global ~/.agents/skills. For another branch, first inspect local changes and the main diff; use `git fetch origin main` and copy/restore **only** `AGENTS.md`, `.agents/skills`, `.agents/SKILLS-INVENTORY.md` and the current index pointer if appropriate. Review the diff, retain any legitimate branch-specific rules, record source SHA, and commit separately `[skip ci]`. Never reset workspace or cherry-pick unrelated product history. New cloud/local session should show the same canonical skills after checkout/sync; verify actual discovery. Existing sessions may have already loaded earlier instructions. Global install/settings untouched.
 
-The literal name `constructing-app` was not present in the active files. The
-confirmed skill `structuring-apps` is listed under the requested
-`constructing-app` category.
+## Why this change
+Main had 63 manifests, 44 names: 17 duplicate-name groups (19 excess copies). The root AGENTS embedded the whole structuring-apps body; redundant Antigravity and generic Claude/Factory/Gemini Flutter variants duplicated behavior or prescribed different workflows. Coordination branch only contained two Ponytail skills; no root AGENTS. Archived irrelevant cross-agent variants outside discoverable `.agents/skills/` on main, kept original inventory/checklist as history. Original code, tests, APKs and journal untouched. Ponytail is now optional, same copy in both active branches. Existing project-specific rules prevail.
 
-Every listed directory was copied as a complete directory. Every listed skill
-has exactly one readable `SKILL.md` manifest. The Dart/Flutter plugin license
-is preserved at `.agents/skills/LICENSES/dart-flutter-LICENSE`.
+## Pinned upstream imports
+- Perfetto assembled v60.0: https://github.com/google/perfetto/tree/ab05088cfd655acbb44d3807b730b593e110f31d/plugins/perfetto/skills/perfetto (upstream main da6354b20172392171a5008d12c0413ebcdf90ce; Apache-2.0 license).
+- Android profiler: https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/profilers/android-profiler (Apache-2.0).
+- OpenAI Android performance and required emulator QA: https://github.com/openai/plugins/tree/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/test-android-apps/skills (upstream plugin manifest retained; emulator skill license retained).
+- Matt Pocock codebase-design: https://github.com/mattpocock/skills/tree/558baad362af1352fb24c7998d758ba15ed8d581/skills/engineering/codebase-design (MIT).
+- Ponytail existing coordination b39f2227, license preserved. Existing Dart/Flutter license retained. Upstream skills copied with support files, not executed or globally installed; invocation policy narrows overlap. All Fluvi constraints in AGENTS take precedence over generic capture/build instructions.
 
-| Name | Repository path | Source category | Source family | Manifest |
-| --- | --- | --- | --- | --- |
-| brainstorming | `.agents/skills/brainstorming/` | Superpowers | Codex global | `SKILL.md` |
-| dispatching-parallel-agents | `.agents/skills/dispatching-parallel-agents/` | Superpowers | Codex global | `SKILL.md` |
-| executing-plans | `.agents/skills/executing-plans/` | Superpowers | Codex global | `SKILL.md` |
-| finishing-a-development-branch | `.agents/skills/finishing-a-development-branch/` | Superpowers | Codex global | `SKILL.md` |
-| receiving-code-review | `.agents/skills/receiving-code-review/` | Superpowers | Codex global | `SKILL.md` |
-| requesting-code-review | `.agents/skills/requesting-code-review/` | Superpowers | Codex global | `SKILL.md` |
-| runtime-performance-auditor | `.agents/skills/runtime-performance-auditor/` | Superpowers | Codex global | `SKILL.md` |
-| subagent-driven-development | `.agents/skills/subagent-driven-development/` | Superpowers | Codex global | `SKILL.md` |
-| systematic-debugging | `.agents/skills/systematic-debugging/` | Superpowers | Codex global | `SKILL.md` |
-| test-driven-development | `.agents/skills/test-driven-development/` | Superpowers | Codex global | `SKILL.md` |
-| using-git-worktrees | `.agents/skills/using-git-worktrees/` | Superpowers | Codex global | `SKILL.md` |
-| using-superpowers | `.agents/skills/using-superpowers/` | Superpowers | Codex global | `SKILL.md` |
-| verification-before-completion | `.agents/skills/verification-before-completion/` | Superpowers | Codex global | `SKILL.md` |
-| widget-performance-analyzer | `.agents/skills/widget-performance-analyzer/` | Superpowers | Codex global | `SKILL.md` |
-| writing-plans | `.agents/skills/writing-plans/` | Superpowers | Codex global | `SKILL.md` |
-| writing-skills | `.agents/skills/writing-skills/` | Superpowers | Codex global | `SKILL.md` |
-| structuring-apps | `.agents/skills/structuring-apps/` | constructing-app | Codex global | `SKILL.md` |
-| superpowers-antigravity-brainstorming | `.agents/skills/superpowers-antigravity-brainstorming/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-dispatching-parallel-agents | `.agents/skills/superpowers-antigravity-dispatching-parallel-agents/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-executing-plans | `.agents/skills/superpowers-antigravity-executing-plans/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-finishing-a-development-branch | `.agents/skills/superpowers-antigravity-finishing-a-development-branch/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-receiving-code-review | `.agents/skills/superpowers-antigravity-receiving-code-review/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-requesting-code-review | `.agents/skills/superpowers-antigravity-requesting-code-review/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-subagent-driven-development | `.agents/skills/superpowers-antigravity-subagent-driven-development/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-superpowers-lab | `.agents/skills/superpowers-antigravity-superpowers-lab/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-systematic-debugging | `.agents/skills/superpowers-antigravity-systematic-debugging/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-test-driven-development | `.agents/skills/superpowers-antigravity-test-driven-development/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-using-git-worktrees | `.agents/skills/superpowers-antigravity-using-git-worktrees/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-using-superpowers | `.agents/skills/superpowers-antigravity-using-superpowers/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-verification-before-completion | `.agents/skills/superpowers-antigravity-verification-before-completion/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-writing-plans | `.agents/skills/superpowers-antigravity-writing-plans/` | Superpowers | Antigravity global | `SKILL.md` |
-| superpowers-antigravity-writing-skills | `.agents/skills/superpowers-antigravity-writing-skills/` | Superpowers | Antigravity global | `SKILL.md` |
-| dart-add-unit-test | `.agents/skills/dart-add-unit-test/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-build-cli-app | `.agents/skills/dart-build-cli-app/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-collect-coverage | `.agents/skills/dart-collect-coverage/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-fix-runtime-errors | `.agents/skills/dart-fix-runtime-errors/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-generate-test-mocks | `.agents/skills/dart-generate-test-mocks/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-migrate-to-checks-package | `.agents/skills/dart-migrate-to-checks-package/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-resolve-package-conflicts | `.agents/skills/dart-resolve-package-conflicts/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-run-static-analysis | `.agents/skills/dart-run-static-analysis/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-setup-ffi-assets | `.agents/skills/dart-setup-ffi-assets/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-use-ffigen | `.agents/skills/dart-use-ffigen/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-use-pattern-matching | `.agents/skills/dart-use-pattern-matching/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| dart-use-primary-constructors | `.agents/skills/dart-use-primary-constructors/` | Dart | Dart/Flutter plugin | `SKILL.md` |
-| flutter-add-integration-test | `.agents/skills/flutter-add-integration-test/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-add-widget-preview | `.agents/skills/flutter-add-widget-preview/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-add-widget-test | `.agents/skills/flutter-add-widget-test/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-apply-architecture-best-practices | `.agents/skills/flutter-apply-architecture-best-practices/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-build-responsive-layout | `.agents/skills/flutter-build-responsive-layout/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-fix-layout-issues | `.agents/skills/flutter-fix-layout-issues/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-implement-json-serialization | `.agents/skills/flutter-implement-json-serialization/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-setup-declarative-routing | `.agents/skills/flutter-setup-declarative-routing/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-setup-localization | `.agents/skills/flutter-setup-localization/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-use-http-package | `.agents/skills/flutter-use-http-package/` | Flutter | Dart/Flutter plugin | `SKILL.md` |
-| flutter-claude-flutter-development | `.agents/skills/flutter-claude-flutter-development/` | Flutter | Claude global | `SKILL.md` |
-| flutter-claude-flutter-expert | `.agents/skills/flutter-claude-flutter-expert/` | Flutter | Claude global | `SKILL.md` |
-| flutter-claude-flutter-feature | `.agents/skills/flutter-claude-flutter-feature/` | Flutter | Claude global | `SKILL.md` |
-| flutter-claude-flutter-parallel-agents | `.agents/skills/flutter-claude-flutter-parallel-agents/` | Flutter | Claude global | `SKILL.md` |
-| flutter-factory-flutter-development | `.agents/skills/flutter-factory-flutter-development/` | Flutter | Factory global | `SKILL.md` |
-| flutter-factory-flutter-parallel-agents | `.agents/skills/flutter-factory-flutter-parallel-agents/` | Flutter | Factory global | `SKILL.md` |
-| flutter-gemini-flutter-parallel-agents | `.agents/skills/flutter-gemini-flutter-parallel-agents/` | Flutter | Gemini global | `SKILL.md` |
-| flutter-antigravity-flutter-expert | `.agents/skills/flutter-antigravity-flutter-expert/` | Flutter | Antigravity global | `SKILL.md` |
-| flutter-antigravity-flutter-parallel-agents | `.agents/skills/flutter-antigravity-flutter-parallel-agents/` | Flutter | Antigravity global | `SKILL.md` |
+## Routing
+Existing traces: `perfetto`. New authorized Android captures: explicitly select `android-profiler` or existing repo tooling; `android-performance` and `android-emulator-qa` only when needed. `fluvi-experiment-admission` blocks evidence-to-build drift; `fluvi-physical-latency-analysis` and `fluvi-evidence-index` preserve actual evidence; `fluvi-build-qualification` only for authorized build. No redundant captures or automatic refactors, no guarantee of physical efficacy from skill installation.
+
+## Active repository skills (50 total, 16 explicit-only entries)
+
+| Skill | Mode |
+|---|---|
+| `android-emulator-qa` | Explicit |
+| `android-performance` | Explicit |
+| `android-profiler` | Explicit |
+| `brainstorming` | Explicit |
+| `codebase-design` | Explicit |
+| `dart-add-unit-test` | Scoped automatic |
+| `dart-build-cli-app` | Scoped automatic |
+| `dart-collect-coverage` | Scoped automatic |
+| `dart-fix-runtime-errors` | Scoped automatic |
+| `dart-generate-test-mocks` | Scoped automatic |
+| `dart-migrate-to-checks-package` | Scoped automatic |
+| `dart-resolve-package-conflicts` | Scoped automatic |
+| `dart-run-static-analysis` | Scoped automatic |
+| `dart-setup-ffi-assets` | Scoped automatic |
+| `dart-use-ffigen` | Scoped automatic |
+| `dart-use-pattern-matching` | Scoped automatic |
+| `dart-use-primary-constructors` | Scoped automatic |
+| `dispatching-parallel-agents` | Explicit |
+| `executing-plans` | Explicit |
+| `finishing-a-development-branch` | Explicit |
+| `flutter-add-integration-test` | Scoped automatic |
+| `flutter-add-widget-preview` | Scoped automatic |
+| `flutter-add-widget-test` | Scoped automatic |
+| `flutter-apply-architecture-best-practices` | Explicit |
+| `flutter-build-responsive-layout` | Scoped automatic |
+| `flutter-fix-layout-issues` | Scoped automatic |
+| `flutter-implement-json-serialization` | Scoped automatic |
+| `flutter-setup-declarative-routing` | Scoped automatic |
+| `flutter-setup-localization` | Scoped automatic |
+| `flutter-use-http-package` | Scoped automatic |
+| `fluvi-build-qualification` | Scoped automatic |
+| `fluvi-evidence-index` | Scoped automatic |
+| `fluvi-experiment-admission` | Scoped automatic |
+| `fluvi-physical-latency-analysis` | Scoped automatic |
+| `perfetto` | Scoped automatic |
+| `ponytail` | Explicit |
+| `ponytail-review` | Explicit |
+| `receiving-code-review` | Scoped automatic |
+| `requesting-code-review` | Scoped automatic |
+| `runtime-performance-auditor` | Explicit |
+| `structuring-apps` | Scoped automatic |
+| `subagent-driven-development` | Explicit |
+| `systematic-debugging` | Scoped automatic |
+| `test-driven-development` | Scoped automatic |
+| `using-git-worktrees` | Scoped automatic |
+| `using-superpowers` | Explicit |
+| `verification-before-completion` | Scoped automatic |
+| `widget-performance-analyzer` | Explicit |
+| `writing-plans` | Explicit |
+| `writing-skills` | Scoped automatic |
+
+## Archived variants (original copies preserved on main)
+
+- `flutter-antigravity-flutter-expert`
+- `flutter-antigravity-flutter-parallel-agents`
+- `flutter-claude-flutter-development`
+- `flutter-claude-flutter-expert`
+- `flutter-claude-flutter-feature`
+- `flutter-claude-flutter-parallel-agents`
+- `flutter-factory-flutter-development`
+- `flutter-factory-flutter-parallel-agents`
+- `flutter-gemini-flutter-parallel-agents`
+- `superpowers-antigravity-brainstorming`
+- `superpowers-antigravity-dispatching-parallel-agents`
+- `superpowers-antigravity-executing-plans`
+- `superpowers-antigravity-finishing-a-development-branch`
+- `superpowers-antigravity-receiving-code-review`
+- `superpowers-antigravity-requesting-code-review`
+- `superpowers-antigravity-subagent-driven-development`
+- `superpowers-antigravity-superpowers-lab`
+- `superpowers-antigravity-systematic-debugging`
+- `superpowers-antigravity-test-driven-development`
+- `superpowers-antigravity-using-git-worktrees`
+- `superpowers-antigravity-using-superpowers`
+- `superpowers-antigravity-verification-before-completion`
+- `superpowers-antigravity-writing-plans`
+- `superpowers-antigravity-writing-skills`

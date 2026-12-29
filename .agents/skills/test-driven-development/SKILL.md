@@ -1,8 +1,12 @@
 ---
 name: test-driven-development
-description: Use when implementing any feature or bugfix, before writing implementation code
+description: Write red/green behavior tests for approved production logic or a regression
+  in Fluvi; use a measurement control for physical behavior and no TDD ritual for
+  evidence-only work.
 ---
 
+## Fluvi routing override
+Run a failing control before an approved deterministic logic fix when practical, then the smallest passing change. No production code is authorized by EVIDENCE_COLLECTION. A physical panel symptom needs matched optical/device evidence; a unit test may prove a code contract only. Never delete existing implementation because tests were written afterward; preserve existing product behavior and author a valid regression test first. The absolute deletion/restart instruction below is superseded. Test-only reducers require known-positive, known-negative and indeterminate controls; do not demand an artificial failing app test for evidence collection.
 # Test-Driven Development (TDD)
 
 ## Overview
