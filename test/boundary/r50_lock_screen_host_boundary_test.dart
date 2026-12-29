@@ -6,6 +6,14 @@ void main() {
   const native = 'android/app/src/main/kotlin/com/fluvi/app';
   const wa = 'android/wa-lockscreen/src/main/kotlin/com/fluvi/wa';
 
+  final reader = File('$wa/WaSceneReader.kt').readAsStringSync();
+
+  void ordered(String body, String before, String after) {
+    expect(body, contains(before));
+    expect(body, contains(after));
+    expect(body.indexOf(before), lessThan(body.indexOf(after)));
+  }
+
   test('wake preparation stays detached until normal MAIN admission', () {
     final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
     final window = File('$wa/WaOrbWindow.kt').readAsStringSync();
@@ -101,19 +109,11 @@ void main() {
       lessThan(ingress.indexOf('join(subtreeWindow')),
     );
     final scan = service.split('private fun offerScan(').last;
-    expect(
-      scan.indexOf('clearCache()'),
-      greaterThan(scan.indexOf('withContext(reader)')),
-    );
-    expect(
-      scan.indexOf('clearCache()'),
-      lessThan(scan.indexOf('windowsOnAllDisplays')),
-    );
-    expect(
-      scan.indexOf('retryNeeded('),
-      greaterThan(scan.indexOf('WaLockscreenScene.RESTRICTED')),
-    );
-    expect(scan.indexOf('retryNeeded('), lessThan(scan.indexOf('showOrb(')));
+    ordered(scan, 'sceneReader.read(', 'retryNeeded(');
+    ordered(reader, 'withContext(reader)', 'service.clearCache()');
+    ordered(reader, 'service.clearCache()', 'service.windowsOnAllDisplays');
+    ordered(scan, 'WaLockscreenScene.RESTRICTED', 'retryNeeded(');
+    ordered(scan, 'retryNeeded(', 'showOrb(');
     expect(
       service.split('private fun withdraw(').last,
       contains('wakeRead = null'),
@@ -131,9 +131,10 @@ void main() {
         contains('wakeRefresh.offer(callback, eventTime, target)'),
       );
       expect(scan, contains('WaWakeRead(target.subtreeWindow,'));
-      expect(scan, contains('target.activeWindow(sample)'));
-      expect(scan, contains('initial != null || activeWindow >= 0'));
-      expect(scan, contains('if (cleared) activeWindow else -1'));
+      expect(reader, contains('request.target.activeWindow(sample)'));
+      expect(scan, contains('WaReadRequest(target, initial != null,'));
+      expect(reader, contains('request.subtree || activeWindow >= 0'));
+      expect(reader, contains('if (cleared) activeWindow else -1'));
       expect(scan, contains('wakeRefresh.offer(received, eventTime)'));
     },
   );
