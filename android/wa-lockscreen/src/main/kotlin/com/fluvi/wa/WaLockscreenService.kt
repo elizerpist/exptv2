@@ -29,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /** Default-display, ordinary lockscreen branch from WA 4.7.5. */
@@ -54,6 +55,9 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     private var scan: Job? = null
     private var scene = WaLockscreenScene.UNKNOWN
     private var connected = false
+    // Only main advances this ID. A reader returning from a blocking Android call
+    // can see the replacement before cancellation has propagated to its Job.
+    @Volatile
     private var scanId = 0L
     private val tracking get() = WaLastUnlock.tracking
     private val expireUnlockObservation = Runnable { tracking.hasPending(session, SystemClock.elapsedRealtimeNanos()) }
@@ -413,6 +417,8 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                 val result = withContext(reader) {
                     sample?.workerStart = SystemClock.elapsedRealtimeNanos()
                     try {
+                        val isCurrent = { scanId == id }
+                        coroutineContext.ensureScanActive(isCurrent)
                         val begin = SystemClock.uptimeMillis()
                         val observation = attempt
                         // Android may cache both the window list and nodes until a callback
@@ -423,8 +429,8 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                         } catch (_: RuntimeException) {
                             false
                         }
-                        coroutineContext.ensureActive()
                         suspend fun read(pending: WaDisplayWake?): WaSceneReading = try {
+                            coroutineContext.ensureScanActive(isCurrent)
                             if (observation != null) observation.fetchBeginNs = SystemClock.elapsedRealtimeNanos()
                             val refreshing = display != null && pending == null
                             sample?.fetchBegin(refreshing)
@@ -441,7 +447,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                                 { app ->
                                     row.metadata(app, SystemClock.elapsedRealtimeNanos())
                                 }
-                            }, sample, active, pending)
+                            }, sample, active, pending, isCurrent)
                             if (refreshing && displays?.size() != 1 && reading == WaSceneReading.MAIN)
                                 WaSceneReading.UNKNOWN else reading
                         } catch (cancelled: CancellationException) {
@@ -691,6 +697,11 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     }
 }
 
+private fun CoroutineContext.ensureScanActive(isCurrent: () -> Boolean) {
+    ensureActive()
+    if (!isCurrent()) throw CancellationException("Superseded lockscreen scan")
+}
+
 internal enum class WaSceneReading(val scene: WaLockscreenScene) {
     UNKNOWN(WaLockscreenScene.UNKNOWN),
     MAIN(WaLockscreenScene.MAIN),
@@ -732,23 +743,24 @@ internal enum class WaLockscreenScene {
             sample: WaWakeSample? = null,
             activeRoot: WaActiveRoot? = null,
             pending: WaDisplayWake? = null,
+            isCurrent: () -> Boolean = { true },
         ): WaSceneReading {
             if (windows == null) return WaSceneReading.UNKNOWN
             var systemUiSeen = false
             try {
                 for (window in windows) {
-                    coroutineContext.ensureActive()
+                    coroutineContext.ensureScanActive(isCurrent)
                     if (window.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
                         metadataComplete?.invoke(true)
                         return WaSceneReading.APP_WINDOW_PRESENT
                     }
                 }
-                coroutineContext.ensureActive()
+                coroutineContext.ensureScanActive(isCurrent)
                 metadataComplete?.invoke(false)
                 if (pending?.pending() == true) return WaSceneReading.UNKNOWN
                 val target = if (sample?.active == true) activeRoot?.candidate(windows, sample) else null
                 for (window in windows) {
-                    coroutineContext.ensureActive()
+                    coroutineContext.ensureScanActive(isCurrent)
                     if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
                     val useActive = window === target
                     val root = if (sample == null) window.root else sample.root(useActive) {
@@ -760,7 +772,7 @@ internal enum class WaLockscreenScene {
                     }
                     if (root == null) continue
                     try {
-                        if (useActive) coroutineContext.ensureActive()
+                        coroutineContext.ensureScanActive(isCurrent)
                         val pkg = root.packageName?.toString()
                         // The active window can change during the Binder call. A different
                         // window or package must never supply a positive for this scan.
@@ -776,12 +788,14 @@ internal enum class WaLockscreenScene {
                                 pkg == "com.samsung.android.app.notes")) return WaSceneReading.NODE_RESTRICTION
                         if (pkg in systemUiPackages) {
                             systemUiSeen = true
-                            if (restricted(root, powerNode, sample)) return WaSceneReading.NODE_RESTRICTION
+                            if (restricted(root, powerNode, sample, isCurrent)) return WaSceneReading.NODE_RESTRICTION
                         }
                     } finally {
                         root.recycle()
                     }
                 }
+                // A final null root or child bypasses the returned-node checks.
+                coroutineContext.ensureScanActive(isCurrent)
                 // A failed refresh or incomplete fallback can still veto, never grant.
                 if (target != null && sample?.activeResult != WaRootResult.MATCH) return WaSceneReading.UNKNOWN
                 if (sample != null && (target != null || sample.activeHint != WaWakeHint.NONE) &&
@@ -796,6 +810,7 @@ internal enum class WaLockscreenScene {
         @Suppress("DEPRECATION")
         private suspend fun restricted(
             root: AccessibilityNodeInfo, powerNode: AccessibilityNodeInfo?, sample: WaWakeSample?,
+            isCurrent: () -> Boolean,
         ): Boolean {
             val pending = ArrayDeque<AccessibilityNodeInfo>()
             val context = coroutineContext
@@ -809,7 +824,7 @@ internal enum class WaLockscreenScene {
             fun vetoOrEnqueue(node: AccessibilityNodeInfo): Boolean {
                 var queued = false
                 try {
-                    context.ensureActive()
+                    context.ensureScanActive(isCurrent)
                     val visible = node.isVisibleToUser
                     if (!visible && node != root) return false
                     if (visible && node.viewIdResourceName in restrictedIds) return true
@@ -828,7 +843,7 @@ internal enum class WaLockscreenScene {
                 while (pending.isNotEmpty()) {
                     val parent = pending.first()
                     repeat(parent.childCount) { index ->
-                        context.ensureActive()
+                        context.ensureScanActive(isCurrent)
                         val child = if (sample == null) parent.getChild(index) else sample.child { parent.getChild(index) }
                         if (child != null && vetoOrEnqueue(child)) return true
                     }

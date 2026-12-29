@@ -113,6 +113,70 @@ class WaSceneInspectionTest {
         verify(system).recycle()
     }
 
+    @Test fun supersededScanStopsAfterTheInFlightChildEvenWhileItsJobIsActive() = runBlocking {
+        // A142 scan 50. Main advances the scan ID while getChild(2) is in flight.
+        // Hold off Job.cancel() so this covers the gap before cancellation is observed.
+        val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
+        val root = mock(AccessibilityNodeInfo::class.java)
+        val branch = mock(AccessibilityNodeInfo::class.java)
+        val leaf = mock(AccessibilityNodeInfo::class.java)
+        val stale = mock(AccessibilityNodeInfo::class.java)
+        `when`(system.root).thenReturn(root)
+        `when`(root.packageName).thenReturn("com.android.systemui")
+        `when`(root.childCount).thenReturn(4)
+        `when`(branch.isVisibleToUser).thenReturn(true)
+        `when`(branch.childCount).thenReturn(1)
+        `when`(root.getChild(0)).thenReturn(branch)
+        `when`(root.getChild(1)).thenReturn(leaf)
+        var current = 50L
+        `when`(root.getChild(2)).thenAnswer { current++; stale }
+        val sample = WaWakeSample(1, current, 0, false) { 1L }
+        val result = runCatching {
+            WaLockscreenScene.inspect(listOf(system), null, sample = sample, isCurrent = { current == sample.scan })
+        }
+        assertTrue(coroutineContext[Job]!!.isActive)
+        assertEquals(51L, current)
+        assertEquals(3, sample.children)
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        verify(root, never()).getChild(3)
+        verify(branch, never()).getChild(anyInt())
+        verify(stale, never()).isVisibleToUser
+        listOf(root, branch, leaf, stale).forEach { verify(it).recycle() }
+        verify(system).recycle()
+    }
+
+    @Test fun replacementDuringRootReadReleasesItAndSkipsTheNextWindowWithoutCapture() = runBlocking {
+        val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
+        val next = window(AccessibilityWindowInfo.TYPE_SYSTEM)
+        val stale = mock(AccessibilityNodeInfo::class.java)
+        var current = true
+        `when`(system.root).thenAnswer { current = false; stale }
+        val result = runCatching {
+            WaLockscreenScene.inspect(listOf(system, next), null, isCurrent = { current })
+        }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        verify(stale, never()).packageName
+        verify(stale).recycle()
+        verify(next, never()).root
+        listOf(system, next).forEach { verify(it).recycle() }
+    }
+
+    @Test fun replacementDuringFinalMissingChildCannotReturnMain() = runBlocking {
+        val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
+        val root = mock(AccessibilityNodeInfo::class.java)
+        `when`(system.root).thenReturn(root)
+        `when`(root.packageName).thenReturn("com.android.systemui")
+        `when`(root.childCount).thenReturn(1)
+        var current = true
+        `when`(root.getChild(0)).thenAnswer { current = false; null }
+        val result = runCatching {
+            WaLockscreenScene.inspect(listOf(system), null, isCurrent = { current })
+        }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        verify(root).recycle()
+        verify(system).recycle()
+    }
+
     @Test fun cancellationInsideChildReadReleasesPendingAndReturnedNodesBeforeInspection() = runBlocking {
         val system = window(AccessibilityWindowInfo.TYPE_SYSTEM)
         val root = mock(AccessibilityNodeInfo::class.java)
