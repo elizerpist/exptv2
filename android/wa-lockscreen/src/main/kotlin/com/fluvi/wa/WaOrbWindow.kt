@@ -8,6 +8,7 @@ import android.animation.ValueAnimator
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
@@ -36,6 +37,7 @@ class WaOrbWindow(
     private val context: Context,
     private val host: WaOrbHost,
     private val savePlacement: (OrbPlacement) -> Unit,
+    widgetRevision: (Int) -> Long?,
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private val product by lazy(LazyThreadSafetyMode.NONE) { WaUnlockProduct.read(context) }
@@ -58,6 +60,7 @@ class WaOrbWindow(
         )
     }
     private val manager = AppWidgetManager.getInstance(context)
+    private val widget = WaOrbWidget(context, host, manager, widgetRevision)
     private var root: OrbRoot? = null
     private var layout: WindowManager.LayoutParams? = null
     private var geometry: Geometry? = null
@@ -104,6 +107,14 @@ class WaOrbWindow(
         var held = false
     }
 
+    private fun widgetKey(service: Long, episode: Long, id: Int, dp: Int) = WaWidgetKey(
+        service, episode, id, dp, Configuration(context.resources.configuration),
+    )
+
+    fun prepareWidget(session: Long, episode: Long, id: Int, info: AppWidgetProviderInfo, dp: Int) {
+        if (root == null) widget.prepare(widgetKey(session, episode, id, dp), info)
+    }
+
     fun show(
         session: Long, episode: Long, widgetId: Int, info: AppWidgetProviderInfo, dp: Int,
         center: OrbPlacement, animate: Boolean, style: WaOrbStyle, canEnter: () -> Boolean,
@@ -112,10 +123,13 @@ class WaOrbWindow(
             resize(dp, style)
             return attached
         }
-        hide(WaHideReason.REPLACE)
+        if (root != null) hide(WaHideReason.REPLACE)
         if (root != null) return false
         val dimensions = measure(dp)
-        if (!dimensions.usable.fits) return false
+        if (!dimensions.usable.fits) {
+            widget.discard()
+            return false
+        }
         id = widgetId
         sizeDp = dp
         geometry = dimensions
@@ -139,8 +153,7 @@ class WaOrbWindow(
         root = frame
         layout = params
         try {
-            manager.updateAppWidgetOptions(widgetId, WaOrbHost.options(dp))
-            val content = host.createView(context, widgetId, info)
+            val content = widget.obtain(widgetKey(session, episode, widgetId, dp), info)
             frame.visual.addView(content, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             frame.applyStyle(style)
             frame.canEnter = canEnter
@@ -312,7 +325,10 @@ class WaOrbWindow(
     }
 
     fun hide(reason: WaHideReason, trigger: WaUnlockTrigger? = null): Long {
-        val frame = root ?: return 0
+        val frame = root ?: run {
+            widget.discard()
+            return 0
+        }
         if (frame.revoked) return 0
         frame.revoked = true
         frame.hide = ++hideId
@@ -385,6 +401,7 @@ class WaOrbWindow(
         }
         var hostStop: WaTime? = null
         var stopStatus = "UNOBSERVED"
+        if (!frame.listening && !retry) host.discardDetachedView()
         if (frame.listening) {
             frame.listening = false
             frame.mark(WaStage.HOST_STOP_BEGIN)

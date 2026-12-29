@@ -66,6 +66,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         private set
 
     protected abstract fun contentAvailable(): Boolean
+    protected abstract fun prepareOrb(episode: Long)
     protected abstract fun showOrb(episode: Long, animate: Boolean): Boolean
     protected abstract fun hideOrb(reason: WaHideReason, unlock: WaUnlockTrigger? = null): Long
     protected abstract fun orbOwner(): WaAttachment?
@@ -346,6 +347,19 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             val reason = if (admitted) WaHideReason.CONTENT else WaHideReason.UNKNOWN
             withdraw(reason, source, received, type, eventTime)
             return false
+        }
+        if (episode.id != previous && !ambientEnabled) {
+            val opening = episode.id
+            val service = session
+            // One idle opportunity per wake. Never hold up the scan to wait for material.
+            Looper.myQueue().addIdleHandler {
+                if (connected && session == service && episode.owns(opening) &&
+                    !episode.entranceAdmitted && scene == WaLockscreenScene.UNKNOWN &&
+                    scan?.isActive == true && !hasOrbAttachment() && powerMenuSource == null &&
+                    ambient?.hasWindow != true && !permanentOrbRequested() && platform.read().ready
+                ) prepareOrb(opening)
+                false
+            }
         }
         record(WaStage.INGRESS, source, received, type, eventTime)
         return true

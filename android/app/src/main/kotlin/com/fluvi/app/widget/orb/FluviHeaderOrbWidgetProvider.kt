@@ -131,7 +131,7 @@ internal object HeaderOrbWidgetContent {
             }
             throw error
         }
-        binding.markReady(owner, true, prepared.ambient)
+        binding.markReady(owner, true, prepared.ambient, prepared.sizePx)
         Log.i("FluviBalanceOrb", "stage=material-ready id=${owner.id} frames=${packet.plan.frameCount}")
         return true
     }
@@ -150,12 +150,14 @@ internal object HeaderOrbWidgetContent {
         val prepared = packet?.let { playback(context, owner.id, it) }
         if (owner != binding.authority) return
         AppWidgetManager.getInstance(context).updateAppWidget(owner.id, prepared?.views ?: empty(context))
-        binding.markReady(owner, packet != null, prepared?.ambient?.takeIf { preparation?.owner != owner })
+        binding.markReady(
+            owner, packet != null, prepared?.ambient?.takeIf { preparation?.owner != owner }, prepared?.sizePx,
+        )
     }
 
     private fun empty(context: Context) = RemoteViews(context.packageName, R.layout.fluvi_header_orb_empty)
 
-    private data class WidgetFrames(val views: RemoteViews, val ambient: WaAmbientFrame)
+    private data class WidgetFrames(val views: RemoteViews, val ambient: WaAmbientFrame, val sizePx: Int)
 
     private fun playback(context: Context, id: Int, packet: HeaderOrbPackage): WidgetFrames {
         val manager = AppWidgetManager.getInstance(context)
@@ -175,7 +177,7 @@ internal object HeaderOrbWidgetContent {
                 parcel.recycle()
             }
         }
-        return WidgetFrames(views, WaAmbientFrame(packet.generation, frames[packet.plan.initialFrameIndex()]))
+        return WidgetFrames(views, WaAmbientFrame(packet.generation, frames[packet.plan.initialFrameIndex()]), size)
     }
 
     private fun store(context: Context) = AtomicFile(File(context.noBackupFilesDir, "balance-orb-frames-v2"))

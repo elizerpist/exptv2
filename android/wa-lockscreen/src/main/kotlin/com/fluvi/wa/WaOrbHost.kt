@@ -12,6 +12,8 @@ class WaOrbHost private constructor(context: Context) : AppWidgetHost(context, H
     override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo): AppWidgetHostView =
         CompactOrbHostView(context)
 
+    internal fun discardDetachedView() = clearViews()
+
     fun stopOrbListening() {
         try {
             stopListening()

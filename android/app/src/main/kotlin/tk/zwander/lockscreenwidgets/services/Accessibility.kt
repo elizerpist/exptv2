@@ -11,7 +11,9 @@ import com.fluvi.wa.WaUnlockTrigger
 /** Stable component name so an R49 update preserves the system's service setting. */
 class Accessibility : WaLockscreenService() {
     private val binding by lazy { HeaderOrbBinding.get(this) }
-    private val orb by lazy { WaOrbWindow(this, binding.host, binding::savePlacement) }
+    private val orb by lazy {
+        WaOrbWindow(this, binding.host, binding::savePlacement, binding::widgetRevision)
+    }
     private var stopObserving: (() -> Unit)? = null
     private var observedId: Int? = null
 
@@ -43,6 +45,16 @@ class Accessibility : WaLockscreenService() {
     override fun ambientLayout(material: WaAmbientMaterial) = orb.ambientLayout(material)
 
     override fun ambientMask() = orb.ambientMask()
+
+    override fun prepareOrb(episode: Long) {
+        val id = binding.readyId() ?: return
+        val info = try {
+            binding.binding(id)
+        } catch (_: RuntimeException) {
+            null
+        } ?: return
+        orb.prepareWidget(session, episode, id, info, binding.sizeDp())
+    }
 
     override fun showOrb(episode: Long, animate: Boolean): Boolean {
         val id = binding.readyId() ?: return false

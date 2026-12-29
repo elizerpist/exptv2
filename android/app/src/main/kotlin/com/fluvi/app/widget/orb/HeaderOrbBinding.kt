@@ -167,7 +167,19 @@ internal class HeaderOrbBinding private constructor(private val context: Context
         notifyChanged()
     }
 
-    fun markReady(owner: Authority, value: Boolean, frame: WaAmbientFrame?) {
+    // Updated by the serial publisher after each delivery, even when readiness stays true.
+    private data class Delivery(val revision: Long, val owner: Authority?, val sizePx: Int?)
+    @Volatile private var delivery = Delivery(0, null, null)
+
+    fun widgetRevision(dp: Int): Long? {
+        if (permanentOrbEnabled) return null
+        val expected = OrbWidgetDisplayDimensions.shortSidePx(context, WaOrbHost.options(dp))
+        val current = delivery
+        return current.revision.takeIf { current.owner == authority && current.sizePx == expected }
+    }
+
+    fun markReady(owner: Authority, value: Boolean, frame: WaAmbientFrame?, sizePx: Int?) {
+        delivery = Delivery(delivery.revision + 1, owner, sizePx)
         main.post {
             if (authority != owner) return@post
             val readinessChanged = value != ready

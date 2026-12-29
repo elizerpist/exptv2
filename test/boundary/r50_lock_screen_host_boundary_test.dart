@@ -6,6 +6,51 @@ void main() {
   const native = 'android/app/src/main/kotlin/com/fluvi/app';
   const wa = 'android/wa-lockscreen/src/main/kotlin/com/fluvi/wa';
 
+  test('wake preparation stays detached until normal MAIN admission', () {
+    final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
+    final window = File('$wa/WaOrbWindow.kt').readAsStringSync();
+    final widget = File('$wa/WaOrbWidget.kt').readAsStringSync();
+    final prep = window
+        .split('fun prepareWidget(')
+        .last
+        .split('fun show(')
+        .first;
+    expect(prep, contains('widget.prepare('));
+    for (final forbidden in [
+      'addView(',
+      'startListening(',
+      'WaSurfaceChild(',
+      'startEntrance(',
+    ]) {
+      expect(prep, isNot(contains(forbidden)));
+      expect(widget, isNot(contains(forbidden)));
+    }
+    expect(service, contains('addIdleHandler'));
+    final scan = service.split('private fun offerScan(').last;
+    expect(scan, contains('checkState(WaSource.ADD_RECHECK)'));
+    expect(
+      scan.indexOf('showOrb('),
+      greaterThan(scan.indexOf('checkState(WaSource.ADD_RECHECK)')),
+    );
+    final show = window
+        .split('fun show(')
+        .last
+        .split('private fun animatorsEnabled(')
+        .first;
+    expect(show, contains('widget.obtain('));
+    expect(show, contains('!canEnter()'));
+    expect(
+      show.indexOf('wm.addView('),
+      greaterThan(show.indexOf('!canEnter()')),
+    );
+    expect(
+      show.indexOf('host.startListening()'),
+      greaterThan(show.indexOf('wm.addView(')),
+    );
+    expect(show, isNot(contains('updateAppWidgetOptions(')));
+    expect(window.split('fun hide(').last, contains('widget.discard()'));
+  });
+
   test('only an opening DISPLAY can join a checked SCREEN_ON before add', () {
     final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
     final refresh = service
