@@ -41,6 +41,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     private val platform by lazy { WaSystemReader(this) }
     private val episode = WaWakeEpisode()
     private var wakeRead: WaWakeRead? = null
+    private var displayWake: WaDisplayWake? = null
     private val wakeRefresh = WaWakeRefresh(
         post = { main.post(it) }, remove = { main.removeCallbacks(it) },
     ) { received, eventTime, target ->
@@ -173,6 +174,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             }
             if (wakeRefresh.offer(callback, eventTime, target)) {
                 wakeRead = null
+                displayWake = null
                 scanId++
                 scan?.cancel()
                 scan = null
@@ -272,9 +274,18 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     }
 
     private fun refreshScene(source: WaSource, received: Long = WaLockscreenCapture.callbackTime(), geometry: Boolean = false) {
+        val previous = episode.id
         if (!checkState(source, received)) return
         if (geometry) geometryChanged()
-        offerScan(source, received = received)
+        if (source == WaSource.SCREEN_ON && displayWake != null &&
+            episode.owns(previous) && !episode.entranceAdmitted && !hasOrbAttachment() &&
+            ambient?.hasWindow != true && !permanentOrbRequested() && powerMenuSource == null &&
+            scan?.isActive == true && displayWake?.join(
+                WaLockscreenCapture.captureId(), session, episode.id, scanId,
+                tracking.generation, lastState, SystemClock.elapsedRealtimeNanos(),
+            ) == true
+        ) return
+        offerScan(source, received = received, openingDisplay = source == WaSource.DISPLAY && episode.id != previous)
     }
 
     private fun checkState(
@@ -342,8 +353,9 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
 
     private fun offerScan(
         source: WaSource, type: Int = 0, received: Long = 0, eventTime: Long = 0,
-        target: WaWakeTarget = WaWakeTarget.NONE,
+        target: WaWakeTarget = WaWakeTarget.NONE, openingDisplay: Boolean = false,
     ) {
+        displayWake = null
         wakeRefresh.cancel()
         val id = ++scanId
         val owner = episode.id
@@ -372,6 +384,13 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                 !hasOrbAttachment() && ambient?.hasWindow != true && powerNode == null) {
                 WaLockscreenCapture.beginWakeRead(capture, sessionId, owner, id)
             } else null
+            val display = if (openingDisplay && sample != null && capture != null) {
+                WaDisplayWake(capture, sessionId, owner, id, generation, lastState, sample.coordinateDisplay)
+            } else null
+            if (display != null) {
+                displayWake = display
+                sample?.display = display
+            }
             try {
                 val result = withContext(reader) {
                     sample?.workerStart = SystemClock.elapsedRealtimeNanos()
@@ -387,29 +406,35 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                             false
                         }
                         coroutineContext.ensureActive()
-                        val observed = try {
+                        suspend fun read(pending: WaDisplayWake?): WaSceneReading = try {
                             if (observation != null) observation.fetchBeginNs = SystemClock.elapsedRealtimeNanos()
-                            sample?.fetchStart = SystemClock.elapsedRealtimeNanos()
+                            val refreshing = display != null && pending == null
+                            sample?.fetchBegin(refreshing)
                             val displays = if (Build.VERSION.SDK_INT >= 30) windowsOnAllDisplays else null
                             val windows = if (displays != null) displays[Display.DEFAULT_DISPLAY]
                                 else this@WaLockscreenService.windows
-                            sample?.fetchEnd = SystemClock.elapsedRealtimeNanos()
+                            sample?.fetchEnd(refreshing)
                             if (observation != null) observation.fetchEndNs = SystemClock.elapsedRealtimeNanos()
                             val active = if (sample?.active == true && Build.VERSION.SDK_INT == 37) {
                                 WaActiveRoot(this@WaLockscreenService, if (cleared) activeWindow else -1,
                                     displays?.size() == 1)
                             } else null
-                            WaLockscreenScene.inspect(windows, powerNode, observation?.let { row ->
+                            val reading = WaLockscreenScene.inspect(windows, powerNode, observation?.let { row ->
                                 { app ->
                                     row.metadata(app, SystemClock.elapsedRealtimeNanos())
                                 }
-                            }, sample, active)
+                            }, sample, active, pending)
+                            if (refreshing && displays?.size() != 1 && reading == WaSceneReading.MAIN)
+                                WaSceneReading.UNKNOWN else reading
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: RuntimeException) {
                             Log.w(TAG, "scan failed: ${error.javaClass.simpleName}")
                             WaSceneReading.UNKNOWN
                         }
+                        val observed = if (display != null && sample != null) {
+                            display.inspect(sample, { clearCache() }, ::read)
+                        } else read(null)
                         sample?.result = observed
                         ScanResult(observed, begin, SystemClock.uptimeMillis(), cleared)
                     } finally {
@@ -494,6 +519,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                 }
                 throw cancelled
             } finally {
+                if (displayWake === display) displayWake = null
                 if (wakeRead === initial) wakeRead = null
                 WaLockscreenCapture.scanEnded(capture)
                 powerNode?.recycle()
@@ -538,6 +564,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     ) {
         wakeRefresh.cancel()
         wakeRead = null
+        displayWake = null
         if (reason == WaHideReason.POWER_MENU) tracking.discardPending(session)
         val revokedScan = scanId++
         val revoked = scan
@@ -683,6 +710,7 @@ internal enum class WaLockscreenScene {
             metadataComplete: ((Boolean) -> Unit)? = null,
             sample: WaWakeSample? = null,
             activeRoot: WaActiveRoot? = null,
+            pending: WaDisplayWake? = null,
         ): WaSceneReading {
             if (windows == null) return WaSceneReading.UNKNOWN
             var systemUiSeen = false
@@ -696,6 +724,7 @@ internal enum class WaLockscreenScene {
                 }
                 coroutineContext.ensureActive()
                 metadataComplete?.invoke(false)
+                if (pending?.pending() == true) return WaSceneReading.UNKNOWN
                 val target = if (sample?.active == true) activeRoot?.candidate(windows, sample) else null
                 for (window in windows) {
                     coroutineContext.ensureActive()
@@ -703,6 +732,10 @@ internal enum class WaLockscreenScene {
                     val useActive = window === target
                     val root = if (sample == null) window.root else sample.root(useActive) {
                         if (useActive) checkNotNull(activeRoot).read() else window.root
+                    }
+                    if (pending?.seal() == true) {
+                        root?.recycle()
+                        return WaSceneReading.UNKNOWN
                     }
                     if (root == null) continue
                     try {

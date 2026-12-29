@@ -6,6 +6,34 @@ void main() {
   const native = 'android/app/src/main/kotlin/com/fluvi/app';
   const wa = 'android/wa-lockscreen/src/main/kotlin/com/fluvi/wa';
 
+  test('only an opening DISPLAY can join a checked SCREEN_ON before add', () {
+    final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
+    final refresh = service
+        .split('private fun refreshScene(')
+        .last
+        .split('private fun checkState(')
+        .first;
+    expect(refresh, contains('source == WaSource.DISPLAY && episode.id !='));
+    expect(refresh, contains('source == WaSource.SCREEN_ON'));
+    expect(refresh.indexOf('checkState('), greaterThanOrEqualTo(0));
+    expect(refresh.indexOf('checkState('), lessThan(refresh.indexOf('.join(')));
+    expect(refresh, contains('!episode.entranceAdmitted'));
+    expect(refresh, contains('!hasOrbAttachment()'));
+    final scan = service.split('private fun offerScan(').last;
+    expect(scan, contains('openingDisplay && sample'));
+    expect(scan, contains('displayWake ==='));
+    expect(scan, contains('checkState(WaSource.SCAN_APPLY)'));
+    expect(scan, contains('checkState(WaSource.ADD_RECHECK)'));
+    expect(
+      service.split('private fun withdraw(').last,
+      contains('displayWake = null'),
+    );
+    expect(
+      service.split('if (wakeRefresh.offer(').last.split('return').first,
+      contains('displayWake = null'),
+    );
+  });
+
   test('late wake invalidations require the same subtree and a fresh read', () {
     final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
     final ingress = service

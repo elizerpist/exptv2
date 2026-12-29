@@ -52,6 +52,7 @@ void main() {
       await tester.pumpAndSettle();
       final trial = find.text('ORB-ébresztési próba');
       expect(trial, findsOneWidget);
+      expect(find.textContaining('2. és 4.'), findsOneWidget);
       await tester.ensureVisible(trial);
       await tester.pumpAndSettle();
       await tester.tap(trial);

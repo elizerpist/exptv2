@@ -20,7 +20,8 @@ internal class WaWakeTrial {
     ) {
         if (stage == WaStage.EPISODE_OPEN) {
             if (wakes.size < MAX_WAKES && episode > (wakes.lastOrNull()?.episode ?: 0L)) {
-                wakes += Wake(episode, at, active = wakes.size == 1 || wakes.size == 2)
+                wakes += Wake(episode, at, active = wakes.size == 1 || wakes.size == 2,
+                    coordinate = wakes.size == 1 || wakes.size == 3)
             }
             return
         }
@@ -44,7 +45,9 @@ internal class WaWakeTrial {
     fun begin(episode: Long, scan: Long, at: Long): WaWakeSample? {
         val wake = wakes.lastOrNull()?.takeIf { it.episode == episode && it.attach == 0L } ?: return null
         wake.attempts++
-        return WaWakeSample(episode, scan, at, wake.active)
+        return WaWakeSample(episode, scan, at, wake.active).also {
+            it.coordinateDisplay = wake.coordinate && wake.attempts == 1
+        }
     }
 
     // Called after withContext has returned or thrown, including when a worker result
@@ -75,7 +78,7 @@ internal class WaWakeTrial {
     fun matches() = wakes.map { it.matches }
 
     fun lines() = buildString {
-        append("wakePlan=STOCK,ACTIVE,ACTIVE,STOCK activeFlags=36 wakeClock=elapsedRealtimeNanos zeroTime=UNOBSERVED ")
+        append("wakePlan=STOCK,ACTIVE,ACTIVE,STOCK activeFlags=36 displayPlan=CONTROL,JOIN,CONTROL,JOIN wakeClock=elapsedRealtimeNanos zeroTime=UNOBSERVED ")
         append("wakeRead=scan,queued,workerStart,fetchStart,fetchEnd,workerEnd,returned,workerResult,canceled,")
         append("roots,rootNs,children,childNs,maxChildNs,activeResult,activeNs,nullRoots,nullChildren,activeHint\n")
         for ((i, wake) in wakes.withIndex()) {
@@ -86,12 +89,19 @@ internal class WaWakeTrial {
                 append("attempts=$attempts cancel=$canceled unfinished=${attempts - finished} omitted=${finished - samples.size} ")
                 append("rootNs=$rootNs childNs=$childNs mainScan=$mainScan activeRequests=$requests ")
                 append("activeMatches=$matches nullRoots=$missingRoots nullChildren=$missing\n")
-                for (s in samples.sortedBy { it.scan }) append("WAKE_READ e=$episode ${s.fields()}\n")
+                for (s in samples.sortedBy { it.scan }) {
+                    append("WAKE_READ e=$episode ${s.fields()}\n")
+                    s.display?.let { d ->
+                        append("WAKE_DISPLAY e=$episode scan=${s.scan} coordinate=$coordinate ")
+                        append("signalEl=${d.signalNs} eligible=${d.eligible} joined=${d.joined} refreshEl=${d.refreshNs} ")
+                        append("cleared=${d.cleared} refreshFetchStart=${s.refreshFetchStart} refreshFetchEnd=${s.refreshFetchEnd}\n")
+                    }
+                }
             }
         }
     }
 
-    private class Wake(val episode: Long, val open: Long, val active: Boolean) {
+    private class Wake(val episode: Long, val open: Long, val active: Boolean, val coordinate: Boolean) {
         var main = 0L
         var mainScan = 0L
         var window = 0L
@@ -115,6 +125,10 @@ internal class WaWakeSample(
     val episode: Long, val scan: Long, val queued: Long, val active: Boolean,
     val now: () -> Long = SystemClock::elapsedRealtimeNanos,
 ) {
+    var coordinateDisplay = false
+    var display: WaDisplayWake? = null
+    var refreshFetchStart = 0L
+    var refreshFetchEnd = 0L
     var workerStart = 0L
     var fetchStart = 0L
     var fetchEnd = 0L
@@ -132,6 +146,19 @@ internal class WaWakeSample(
     var activeNs = 0L
     var missingRoots = 0
     var missing = 0
+
+    // A signal received while queued makes the refresh the first and only fetch.
+    fun fetchBegin(refreshing: Boolean) {
+        val at = now()
+        if (fetchStart == 0L) fetchStart = at
+        if (refreshing) refreshFetchStart = at
+    }
+
+    fun fetchEnd(refreshing: Boolean) {
+        val at = now()
+        if (!refreshing || refreshFetchStart == fetchStart) fetchEnd = at
+        if (refreshing) refreshFetchEnd = at
+    }
 
     inline fun <T> root(useActive: Boolean, read: () -> T?): T? {
         roots++

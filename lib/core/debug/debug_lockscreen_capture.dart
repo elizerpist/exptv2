@@ -280,6 +280,7 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
           ),
           const Text(
             'Négy ébresztés egy felvételen belül. A 2. és 3. próba az aktív ablak lekérését teszteli. '
+            'A 2. és 4. ébresztésnél a Fluvi megpróbálja egy feladatban kezelni a kijelző két jelzését. '
             'Figyeld meg, mikor látod az ORB-ot. Az app az áttűnés első nem nulla értékéig mér.',
             style: _text,
           ),
