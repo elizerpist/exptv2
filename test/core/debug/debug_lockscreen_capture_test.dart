@@ -35,8 +35,10 @@ void main() {
           'armAvailable': true,
           'wakeTrialAvailable': true,
           'armMs': 50,
-          if (running && starts.last['wakeTrial'] == true)
+          if (running && starts.last['wakeTrial'] == true) ...{
             'wakeMs': [890, 451, -1],
+            'wakeMatches': [0, 3, 0],
+          },
         };
       });
       addTearDown(() => messenger.setMockMethodCallHandler(capture, null));
@@ -58,6 +60,9 @@ void main() {
       expect(starts.last['armMs'], 50);
       expect(find.textContaining('3/4'), findsOneWidget);
       expect(find.textContaining('451 ms'), findsOneWidget);
+      expect(find.textContaining('2. Aktív ablak'), findsOneWidget);
+      expect(find.textContaining('3 találat'), findsOneWidget);
+      expect(find.textContaining('0 találat'), findsOneWidget);
       expect(find.textContaining('-1 ms'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },

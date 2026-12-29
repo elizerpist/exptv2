@@ -154,6 +154,7 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
     final observed = _status?['effectiveMs'] as int?;
     final arm = _status?['armMs'] as int?;
     final wakes = (_status?['wakeMs'] as List?)?.cast<int>();
+    final matches = (_status?['wakeMatches'] as List?)?.cast<int>();
     final restoration = _status?['restoration'];
     final readback = switch ((restoration, _recording, observed)) {
       ('PENDING', _, _) => 'Visszaállítás függőben',
@@ -214,10 +215,16 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
           ),
           for (var i = 0; i < wakes.length; i++)
             Text(
-              '${i + 1}. ${i == 1 || i == 2 ? "Kötegelt" : "Eredeti"} · '
-              '${wakes[i] < 0 ? "nincs adat" : "${wakes[i]} ms"}',
+              '${i + 1}. ${i == 1 || i == 2 ? "Aktív ablak" : "Eredeti"} · '
+              '${wakes[i] < 0 ? "nincs adat" : "${wakes[i]} ms"}'
+              '${(i == 1 || i == 2) && matches != null && i < matches.length ? " · ${matches[i]} találat" : ""}',
               style: _text,
             ),
+          const Text(
+            'A találatok az aktív rendszerablak sikeres azonosításai. '
+            'Egy ébresztés alatt több is lehet.',
+            style: _text,
+          ),
           Text(
             wakes.length < 4
                 ? 'Zárd le, ébreszd fel, várd meg az ORB-ot, majd oldd fel a telefont.'
@@ -272,7 +279,7 @@ class _DebugLockscreenCaptureState extends State<DebugLockscreenCapture>
             child: const Text('ORB-ébresztési próba'),
           ),
           const Text(
-            'Négy ébresztés egy felvételen belül. A 2. és 3. próba kötegelt olvasást használ. '
+            'Négy ébresztés egy felvételen belül. A 2. és 3. próba az aktív ablak lekérését teszteli. '
             'Figyeld meg, mikor látod az ORB-ot. Az app az áttűnés első nem nulla értékéig mér.',
             style: _text,
           ),

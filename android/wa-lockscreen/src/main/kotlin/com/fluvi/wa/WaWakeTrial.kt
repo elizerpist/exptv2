@@ -15,16 +15,21 @@ internal class WaWakeTrial {
 
     private val wakes = ArrayList<Wake>(MAX_WAKES)
 
-    fun observe(episode: Long, stage: WaStage, at: Long, window: Long = 0, scene: WaLockscreenScene? = null) {
+    fun observe(
+        episode: Long, stage: WaStage, at: Long, window: Long = 0, scene: WaLockscreenScene? = null, scan: Long = 0,
+    ) {
         if (stage == WaStage.EPISODE_OPEN) {
             if (wakes.size < MAX_WAKES && episode > (wakes.lastOrNull()?.episode ?: 0L)) {
-                wakes += Wake(episode, at, batch = wakes.size == 1 || wakes.size == 2)
+                wakes += Wake(episode, at, active = wakes.size == 1 || wakes.size == 2)
             }
             return
         }
         val wake = wakes.lastOrNull()?.takeIf { it.episode == episode } ?: return
         when (stage) {
-            WaStage.SCAN_APPLY -> if (scene == WaLockscreenScene.MAIN && wake.main == 0L) wake.main = at
+            WaStage.SCAN_APPLY -> if (scene == WaLockscreenScene.MAIN && wake.main == 0L) {
+                wake.main = at
+                wake.mainScan = scan
+            }
             WaStage.ATTACH -> if (wake.attach == 0L && window != 0L) {
                 wake.window = window
                 wake.attach = at
@@ -39,7 +44,7 @@ internal class WaWakeTrial {
     fun begin(episode: Long, scan: Long, at: Long): WaWakeSample? {
         val wake = wakes.lastOrNull()?.takeIf { it.episode == episode && it.attach == 0L } ?: return null
         wake.attempts++
-        return WaWakeSample(episode, scan, at, wake.batch)
+        return WaWakeSample(episode, scan, at, wake.active)
     }
 
     // Called after withContext has returned or thrown, including when a worker result
@@ -52,7 +57,9 @@ internal class WaWakeTrial {
         wake.finished++
         wake.childNs += sample.childNs
         wake.rootNs += sample.rootNs
-        wake.batchedCalls += sample.batchedCalls
+        if (sample.activeResult == WaRootResult.MATCH) wake.matches++
+        if (sample.activeResult.requested) wake.requests++
+        wake.missingRoots += sample.missingRoots
         wake.missing += sample.missing
         // Keep early attempts and the latest scan even if cancellation arrives out of order.
         wake.samples.add(sample)
@@ -64,24 +71,29 @@ internal class WaWakeTrial {
 
     fun progress() = wakes.map { if (it.nonzero == 0L) -1L else (it.nonzero - it.open) / 1_000_000L }
 
+    // Includes superseded reads. mainScan identifies the first applied MAIN separately.
+    fun matches() = wakes.map { it.matches }
+
     fun lines() = buildString {
-        append("wakePlan=STOCK,BATCH,BATCH,STOCK wakeClock=elapsedRealtimeNanos zeroTime=UNOBSERVED ")
+        append("wakePlan=STOCK,ACTIVE,ACTIVE,STOCK activeFlags=36 wakeClock=elapsedRealtimeNanos zeroTime=UNOBSERVED ")
         append("wakeRead=scan,queued,workerStart,fetchStart,fetchEnd,workerEnd,returned,workerResult,canceled,")
-        append("roots,rootNs,children,childNs,maxChildNs,batchRequests,nullChildren\n")
+        append("roots,rootNs,children,childNs,maxChildNs,activeResult,activeNs,nullRoots,nullChildren\n")
         for ((i, wake) in wakes.withIndex()) {
             fun delta(at: Long) = if (at == 0L) -1L else at - wake.open
             with(wake) {
-                append("WAKE_TRIAL n=${i + 1} e=$episode mode=${if (batch) "BATCH" else "STOCK"} ")
+                append("WAKE_TRIAL n=${i + 1} e=$episode mode=${if (active) "ACTIVE" else "STOCK"} ")
                 append("openEl=$open w=$window mainNs=${delta(main)} attachNs=${delta(attach)} nonzeroNs=${delta(nonzero)} ")
                 append("attempts=$attempts cancel=$canceled unfinished=${attempts - finished} omitted=${finished - samples.size} ")
-                append("rootNs=$rootNs childNs=$childNs batchRequests=$batchedCalls nullChildren=$missing\n")
+                append("rootNs=$rootNs childNs=$childNs mainScan=$mainScan activeRequests=$requests ")
+                append("activeMatches=$matches nullRoots=$missingRoots nullChildren=$missing\n")
                 for (s in samples.sortedBy { it.scan }) append("WAKE_READ e=$episode ${s.fields()}\n")
             }
         }
     }
 
-    private class Wake(val episode: Long, val open: Long, val batch: Boolean) {
+    private class Wake(val episode: Long, val open: Long, val active: Boolean) {
         var main = 0L
+        var mainScan = 0L
         var window = 0L
         var attach = 0L
         var nonzero = 0L
@@ -90,7 +102,9 @@ internal class WaWakeTrial {
         var canceled = 0
         var rootNs = 0L
         var childNs = 0L
-        var batchedCalls = 0
+        var requests = 0
+        var matches = 0
+        var missingRoots = 0
         var missing = 0
         val samples = ArrayList<WaWakeSample>(MAX_SAMPLES + 1)
     }
@@ -98,7 +112,7 @@ internal class WaWakeTrial {
 
 /** Scalars only. No nodes, window titles, package names, view IDs or screen contents. */
 internal class WaWakeSample(
-    val episode: Long, val scan: Long, val queued: Long, val batch: Boolean,
+    val episode: Long, val scan: Long, val queued: Long, val active: Boolean,
     val now: () -> Long = SystemClock::elapsedRealtimeNanos,
 ) {
     var workerStart = 0L
@@ -113,18 +127,31 @@ internal class WaWakeSample(
     var children = 0
     var childNs = 0L
     var maxChildNs = 0L
-    var batchedCalls = 0
+    var activeResult = if (active) WaRootResult.SKIPPED else WaRootResult.STOCK
+    var activeNs = 0L
+    var missingRoots = 0
     var missing = 0
 
-    inline fun <T> root(read: () -> T): T {
+    inline fun <T> root(useActive: Boolean, read: () -> T?): T? {
         roots++
+        if (useActive) activeResult = WaRootResult.REQUESTED
         val start = now()
-        return try { read() } finally { rootNs += now() - start }
+        return try {
+            read().also {
+                if (it == null) {
+                    missingRoots++
+                    if (useActive) activeResult = WaRootResult.MISSING
+                }
+            }
+        } finally {
+            val elapsed = now() - start
+            rootNs += elapsed
+            if (useActive) activeNs = elapsed
+        }
     }
 
-    inline fun <T> child(batched: Boolean, read: () -> T?): T? {
+    inline fun <T> child(read: () -> T?): T? {
         children++
-        if (batched) batchedCalls++
         val start = now()
         return try {
             read().also { if (it == null) missing++ }
@@ -137,5 +164,5 @@ internal class WaWakeSample(
 
     fun fields() = "$scan,$queued,$workerStart,$fetchStart,$fetchEnd,$workerEnd,$returned," +
         "${result ?: "UNOBSERVED"},${if (canceled) 1 else 0},$roots,$rootNs,$children,$childNs," +
-        "$maxChildNs,$batchedCalls,$missing"
+        "$maxChildNs,$activeResult,$activeNs,$missingRoots,$missing"
 }

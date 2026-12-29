@@ -162,7 +162,7 @@ object WaLockscreenCapture {
             displayId, windowAlias, eventClass, windowChanges, contentChanges,
         )
         current.evidence.observe(row)
-        current.trial?.observe(episode, stage, elapsed, owner?.window ?: 0L, scene)
+        current.trial?.observe(episode, stage, elapsed, owner?.window ?: 0L, scene, scan)
         trace(current.lease.requested, row)
     }
 
@@ -228,7 +228,10 @@ object WaLockscreenCapture {
                     }
                     status(app, armAvailable = purpose == "HUMAN_DIAGNOSTIC").also {
                         it["wakeTrialAvailable"] = trialSupported(app, purpose, WaCaptureTimeout.ORDINARY)
-                        session?.trial?.let { trial -> it["wakeMs"] = trial.progress() }
+                        session?.trial?.let { trial ->
+                            it["wakeMs"] = trial.progress()
+                            it["wakeMatches"] = trial.matches()
+                        }
                         if (command == "getFrozen") it["text"] = frozen?.text
                     }
                 }

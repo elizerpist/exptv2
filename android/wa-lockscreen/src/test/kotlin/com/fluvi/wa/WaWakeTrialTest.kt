@@ -21,14 +21,14 @@ class WaWakeTrialTest {
     @Test fun fourOpeningsPinStrategyAcrossCancellationsAndOnlyMatchFirstWindow() {
         val trial = WaWakeTrial()
         assertNull(trial.begin(4, 1, 1))
-        for ((i, batch) in listOf(false, true, true, false).withIndex()) {
+        for ((i, active) in listOf(false, true, true, false).withIndex()) {
             val e = i + 5L
             trial.observe(e, WaStage.EPISODE_OPEN, 100)
             assertNull(trial.begin(e - 1, 1, 105))
             val first = trial.begin(e, 1, 110)!!
-            assertEquals(batch, first.batch)
+            assertEquals(active, first.active)
             trial.finish(first, true, 120)
-            assertEquals(batch, trial.begin(e, 2, 130)!!.batch)
+            assertEquals(active, trial.begin(e, 2, 130)!!.active)
             trial.observe(e, WaStage.ATTACH, 200, 7)
             assertNull(trial.begin(e, 3, 210))
             trial.observe(e, WaStage.FIRST_NONZERO, 300, 8)
@@ -78,7 +78,7 @@ class WaWakeTrialTest {
         assertTrue(report.endsWith("sha256=${waCaptureDigest(report.substringBeforeLast("sha256="))}\n"))
     }
 
-    @Test fun missingBatchChildMustNotHideACredentialRestriction() = runBlocking {
+    @Test fun activeTrialWithoutAnEligibleRootUsesOriginalCredentialRead() = runBlocking {
         val window = mock(AccessibilityWindowInfo::class.java)
         val root = mock(AccessibilityNodeInfo::class.java)
         val copy = mock(AccessibilityNodeInfo::class.java)
@@ -98,15 +98,15 @@ class WaWakeTrialTest {
             assertEquals(WaSceneReading.NODE_RESTRICTION,
                 WaLockscreenScene.inspect(listOf(window), null, sample = sample))
         }
-        assertEquals(1, sample.missing)
-        assertEquals(1, sample.batchedCalls)
-        assertEquals(2, sample.children)
+        verify(copy, never()).getChild(0, 36)
+        assertEquals(0, sample.missing)
+        assertEquals(1, sample.children)
         verify(credential).recycle()
     }
 
-    @Test fun onlySystemUiChildrenUseBatchAndBothReadersStillRejectTheShade() = runBlocking {
+    @Test fun bothArmsUseOrdinaryChildrenAndStillRejectTheShade() = runBlocking {
         for (pkg in listOf("com.android.systemui", "android")) {
-            for (batch in listOf(false, true)) {
+            for (active in listOf(false, true)) {
                 val system = mock(AccessibilityWindowInfo::class.java)
                 val root = mock(AccessibilityNodeInfo::class.java)
                 val copy = mock(AccessibilityNodeInfo::class.java)
@@ -121,15 +121,14 @@ class WaWakeTrialTest {
                 `when`(child.isVisibleToUser).thenReturn(true)
                 `when`(child.viewIdResourceName).thenReturn("com.android.systemui:id/quick_settings_panel")
                 var now = 100L
-                val sample = WaWakeSample(2, 4, 60, batch) { ++now }
+                val sample = WaWakeSample(2, 4, 60, active) { ++now }
                 mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
                     nodes.`when`<AccessibilityNodeInfo> { AccessibilityNodeInfo.obtain(root) }.thenReturn(copy)
                     assertEquals(WaSceneReading.NODE_RESTRICTION,
                         WaLockscreenScene.inspect(listOf(system), null, sample = sample))
                 }
-                val expected = batch && pkg == "com.android.systemui"
-                verify(copy, times(if (expected) 1 else 0)).getChild(0, 36)
-                verify(copy, times(if (expected) 0 else 1)).getChild(0)
+                verify(copy, never()).getChild(0, 36)
+                verify(copy).getChild(0)
                 verify(system).root
                 verify(system).recycle()
                 listOf(root, copy, child).forEach { verify(it).recycle() }

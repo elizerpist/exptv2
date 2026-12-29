@@ -386,16 +386,20 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                         val observed = try {
                             if (observation != null) observation.fetchBeginNs = SystemClock.elapsedRealtimeNanos()
                             sample?.fetchStart = SystemClock.elapsedRealtimeNanos()
-                            val windows = if (Build.VERSION.SDK_INT >= 30) {
-                                windowsOnAllDisplays[Display.DEFAULT_DISPLAY]
-                            } else this@WaLockscreenService.windows
+                            val displays = if (Build.VERSION.SDK_INT >= 30) windowsOnAllDisplays else null
+                            val windows = if (displays != null) displays[Display.DEFAULT_DISPLAY]
+                                else this@WaLockscreenService.windows
                             sample?.fetchEnd = SystemClock.elapsedRealtimeNanos()
                             if (observation != null) observation.fetchEndNs = SystemClock.elapsedRealtimeNanos()
+                            val active = if (sample?.active == true && Build.VERSION.SDK_INT == 37) {
+                                WaActiveRoot(this@WaLockscreenService, if (cleared) subtreeWindow else -1,
+                                    displays?.size() == 1)
+                            } else null
                             WaLockscreenScene.inspect(windows, powerNode, observation?.let { row ->
                                 { app ->
                                     row.metadata(app, SystemClock.elapsedRealtimeNanos())
                                 }
-                            }, sample)
+                            }, sample, active)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: RuntimeException) {
@@ -674,6 +678,7 @@ internal enum class WaLockscreenScene {
             windows: List<AccessibilityWindowInfo>?, powerNode: AccessibilityNodeInfo?,
             metadataComplete: ((Boolean) -> Unit)? = null,
             sample: WaWakeSample? = null,
+            activeRoot: WaActiveRoot? = null,
         ): WaSceneReading {
             if (windows == null) return WaSceneReading.UNKNOWN
             var systemUiSeen = false
@@ -687,24 +692,40 @@ internal enum class WaLockscreenScene {
                 }
                 coroutineContext.ensureActive()
                 metadataComplete?.invoke(false)
+                val target = if (sample?.active == true) activeRoot?.candidate(windows, sample) else null
                 for (window in windows) {
                     coroutineContext.ensureActive()
                     if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
-                    val root = (if (sample == null) window.root else sample.root { window.root }) ?: continue
+                    val useActive = window === target
+                    val root = if (sample == null) window.root else sample.root(useActive) {
+                        if (useActive) checkNotNull(activeRoot).read() else window.root
+                    }
+                    if (root == null) continue
                     try {
+                        if (useActive) coroutineContext.ensureActive()
                         val pkg = root.packageName?.toString()
+                        // The active window can change during the Binder call. A different
+                        // window or package must never supply a positive for this scan.
+                        if (useActive) {
+                            if (root.windowId != window.id || pkg != "com.android.systemui") {
+                                checkNotNull(sample).activeResult = WaRootResult.MISMATCH
+                                return WaSceneReading.UNKNOWN
+                            }
+                            checkNotNull(sample).activeResult = WaRootResult.MATCH
+                        }
                         if (window.type == -1 && pkg == "com.google.android.googlequicksearchbox") return WaSceneReading.NODE_RESTRICTION
                         if (root.isVisibleToUser && (pkg == "com.samsung.android.app.cocktailbarservice" ||
                                 pkg == "com.samsung.android.app.notes")) return WaSceneReading.NODE_RESTRICTION
                         if (pkg in systemUiPackages) {
                             systemUiSeen = true
-                            val batch = sample?.batch == true && pkg == "com.android.systemui"
-                            if (restricted(root, powerNode, sample, batch)) return WaSceneReading.NODE_RESTRICTION
+                            if (restricted(root, powerNode, sample)) return WaSceneReading.NODE_RESTRICTION
                         }
                     } finally {
                         root.recycle()
                     }
                 }
+                if (target != null && (sample == null || sample.activeResult != WaRootResult.MATCH ||
+                    sample.missingRoots != 0 || sample.missing != 0)) return WaSceneReading.UNKNOWN
             } finally {
                 windows.forEach { it.recycle() }
             }
@@ -713,7 +734,7 @@ internal enum class WaLockscreenScene {
 
         @Suppress("DEPRECATION")
         private suspend fun restricted(
-            root: AccessibilityNodeInfo, powerNode: AccessibilityNodeInfo?, sample: WaWakeSample?, batch: Boolean,
+            root: AccessibilityNodeInfo, powerNode: AccessibilityNodeInfo?, sample: WaWakeSample?,
         ): Boolean {
             val pending = ArrayDeque<AccessibilityNodeInfo>()
             pending.add(AccessibilityNodeInfo.obtain(root))
@@ -728,11 +749,7 @@ internal enum class WaLockscreenScene {
                         } else if (node != root) continue
                         repeat(node.childCount) { index ->
                             coroutineContext.ensureActive()
-                            val child = when {
-                                sample == null -> node.getChild(index)
-                                !batch -> sample.child(false) { node.getChild(index) }
-                                else -> trialChild(node, index, sample)
-                            }
+                            val child = if (sample == null) node.getChild(index) else sample.child { node.getChild(index) }
                             child?.let(pending::addLast)
                         }
                     } finally {
@@ -743,19 +760,6 @@ internal enum class WaLockscreenScene {
             } finally {
                 pending.forEach { it.recycle() }
             }
-        }
-
-        // Only reached in the API 37 Human trial. Keep the platform's hybrid order,
-        // requesting the child and bounded prefetch in one response. A missing batch
-        // child must still get the normal lookup before continuing the classifier.
-        private suspend fun trialChild(
-            node: AccessibilityNodeInfo, index: Int, sample: WaWakeSample,
-        ): AccessibilityNodeInfo? {
-            val flags = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID or
-                AccessibilityNodeInfo.FLAG_PREFETCH_UNINTERRUPTIBLE
-            sample.child(true) { node.getChild(index, flags) }?.let { return it }
-            coroutineContext.ensureActive()
-            return sample.child(false) { node.getChild(index) }
         }
     }
 }
