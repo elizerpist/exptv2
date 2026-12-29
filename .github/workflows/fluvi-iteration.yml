@@ -22,6 +22,10 @@ on:
         required: false
         type: string
         default: ''
+      seed_demo:
+        description: Populate an untouched Human test ledger with sample transactions
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -77,6 +81,7 @@ jobs:
         env:
           FLUVI_BUILD_COMMIT: ${{ github.sha }}
           FLUVI_PRODUCT_GRADLE_HOME: ${{ runner.temp }}/fluvi-product-gradle
+          FLUVI_HUMAN_SEED_DEMO: ${{ inputs.seed_demo }}
         run: |
           test "$(git rev-parse HEAD)" = "$FLUVI_BUILD_COMMIT"
           bash scripts/build-human-diagnostic-apk.sh
@@ -86,6 +91,7 @@ jobs:
           cp "$apk" iteration-artifact/fluvi_EXPERIMENTAL_${GITHUB_SHA:0:12}.apk
           (cd iteration-artifact && sha256sum *.apk > SHA256SUMS)
           printf 'source=%s\nscope=%s\nlane=%s\nphysical=UNVERIFIED\n' "$GITHUB_SHA" "${{ steps.checks.outputs.scope }}" "${{ inputs.lane }}" > iteration-artifact/identity.txt
+          printf 'seed_demo=%s\n' "$FLUVI_HUMAN_SEED_DEMO" >> iteration-artifact/identity.txt
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > iteration-artifact/signer.txt 2>&1; then
             echo "APK signature present; verify update signer separately." >> iteration-artifact/identity.txt
           else

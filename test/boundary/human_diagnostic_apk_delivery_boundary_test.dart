@@ -3,6 +3,41 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('sample startup is opt-in and confined to the Human profile', () {
+    final workflow = File(
+      '.github/workflows/fluvi-iteration.yml',
+    ).readAsStringSync();
+    expect(
+      workflow,
+      contains(r'FLUVI_HUMAN_SEED_DEMO: ${{ inputs.seed_demo }}'),
+    );
+    expect(
+      workflow.split('seed_demo:').last.split('jobs:').first,
+      contains('default: false'),
+    );
+    final host = File(
+      'android/r50-product/app/build.gradle.kts',
+    ).readAsStringSync();
+    expect(host, contains('System.getenv("FLUVI_SEED_DEMO") == "true"'));
+    expect(
+      host,
+      contains('System.getenv("FLUVI_BUILD_PURPOSE") == "human_diagnostic"'),
+    );
+    const app = 'android/r50-product/app/src';
+    expect(
+      File('$app/profile/AndroidManifest.xml').readAsStringSync(),
+      contains('com.fluvi.HUMAN_DEMO'),
+    );
+    expect(
+      File('$app/main/AndroidManifest.xml').readAsStringSync(),
+      isNot(contains('com.fluvi.HUMAN_DEMO')),
+    );
+    final activity = File(
+      'android/app/src/main/kotlin/com/fluvi/app/MainActivity.kt',
+    ).readAsStringSync();
+    expect(activity, contains('seedIfPristine('));
+    expect(activity, contains('!forceReset'));
+  });
   test('keeps human diagnostic and automated profile products hermetic', () {
     final root = Directory.current;
     final workflow = File(
