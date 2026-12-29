@@ -311,24 +311,24 @@ void main() {
       profileWorkflow,
       contains(
         "run-dashboard-profile:\n"
-        "    if: \${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.dashboard-paths.outputs.profile == 'true') }}\n"
-        "    needs: [test-core, test-flutter, dashboard-paths]\n"
+        "    if: \${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (inputs.dashboard_only || (inputs.run_dashboard_profile && needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}\n"
+        "    needs: [test-core, test-flutter]\n"
         "    runs-on: ubuntu-latest",
       ),
       reason:
-          'The current A-J profile must be path-filtered, while still running '
+          'The current profile must be explicitly requested, while still running '
           'in the reproducible Linux KVM benchmark environment.',
     );
     expect(
       profileWorkflow,
       contains(
         "run-dashboard-profile-baseline:\n"
-        "    if: \${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_baseline_profile)) }}\n"
+        "    if: \${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && inputs.run_baseline_profile && (inputs.dashboard_only || (needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}\n"
         "    needs: [test-core, test-flutter]\n"
         "    runs-on: ubuntu-latest",
       ),
       reason:
-          'The historical baseline must stay an explicit manual/nightly '
+          'The historical baseline must stay an explicit manual '
           'comparison, never a normal PR profile gate.',
     );
     expect(
@@ -634,7 +634,7 @@ void main() {
     expect(_hasProfileContract(noDiagnosticGuard, baseline: false), isFalse);
     final noNormalTrigger = workflow.replaceFirst(
       job,
-      job.replaceFirst("needs.dashboard-paths.outputs.profile == 'true'", 'false'),
+      job.replaceFirst("inputs.run_dashboard_profile", 'false'),
     );
     expect(_hasProfileContract(noNormalTrigger, baseline: false), isFalse);
   });
@@ -700,10 +700,10 @@ bool _hasProfileContract(String workflow, {required bool baseline}) {
   if (headers.length != 1) return false;
   final job = _workflowJob(workflow, name);
   final condition = baseline
-      ? r"if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_baseline_profile)) }}"
-      : r"if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.dashboard-paths.outputs.profile == 'true') }}";
+      ? r"if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && inputs.run_baseline_profile && (inputs.dashboard_only || (needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}"
+      : r"if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (inputs.dashboard_only || (inputs.run_dashboard_profile && needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}";
   final needs = baseline
       ? 'needs: [test-core, test-flutter]'
-      : 'needs: [test-core, test-flutter, dashboard-paths]';
+      : 'needs: [test-core, test-flutter]';
   return job.contains(condition) && job.contains(needs) && job.contains('runs-on: ubuntu-latest');
 }

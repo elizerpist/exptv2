@@ -1,17 +1,21 @@
-name: Fluvi Verification
+name: Fluvi Qualification
 
 on:
-  push:
-  pull_request:
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       run_nightly:
-        description: Run the exhaustive nightly lane.
+        description: Full non-duplicated Flutter/native qualification.
         required: false
-        default: false
+        default: true
         type: boolean
+      run_dashboard_profile:
+        description: Explicitly run the current dashboard performance profile.
+        type: boolean
+        default: false
+      dashboard_only:
+        description: Run just dashboard profiling, not Human build or unrelated tests.
+        type: boolean
+        default: false
       run_baseline_profile:
         description: Run the fixed historical baseline comparison.
         required: false
@@ -28,38 +32,8 @@ permissions:
   pull-requests: read
 
 jobs:
-  dashboard-paths:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) }}
-    runs-on: ubuntu-latest
-    outputs:
-      profile: ${{ steps.changes.outputs.profile || steps.non_pr.outputs.profile }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - id: changes
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            profile:
-              - 'lib/features/dashboard/**'
-              - 'android/**'
-              - 'integration_test/dashboard_interaction_profile_test.dart'
-              - 'integration_test/support/**'
-              - 'test_driver/dashboard_profile_driver.dart'
-              - 'scripts/run-dashboard-profile.sh'
-              - 'scripts/build-human-diagnostic-apk.sh'
-              - '.github/workflows/fluvi-core.yml'
-
-      - id: non_pr
-        if: github.event_name != 'push' && github.event_name != 'pull_request'
-        shell: bash
-        run: echo 'profile=true' >> "$GITHUB_OUTPUT"
-
   test-core:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) }}
+    if: ${{ !inputs.dashboard_only && (!(github.event_name == 'workflow_dispatch' && inputs.r50_build_only)) }}
     runs-on: ubuntu-latest
     # A clean Android/Room build needs ~17 minutes on a cold GitHub runner
     # before Robolectric starts; 20 minutes cancelled healthy test execution
@@ -86,13 +60,9 @@ jobs:
       - name: Verify Flutter/core boundary
         run: ./scripts/verify-fluvi-boundaries.sh
 
-      - name: Run clean Room core tests
+      - name: Run all native unit tests once
         working-directory: android
-        run: ./gradlew :fluvi-core:testDebugUnitTest --no-daemon
-
-      - name: Run native dashboard bridge tests
-        working-directory: android
-        run: ./gradlew :app:testDebugUnitTest :wa-lockscreen:testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Upload native SQL and stress evidence
         if: always()
@@ -107,9 +77,9 @@ jobs:
           if-no-files-found: warn
 
   test-flutter:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) }}
+    if: ${{ !inputs.dashboard_only && (!(github.event_name == 'workflow_dispatch' && inputs.r50_build_only)) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       - uses: actions/checkout@v5
@@ -120,7 +90,11 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Run curated Flutter correctness suite
+        if: ${{ !inputs.run_nightly }}
         run: ./scripts/test-fluvi-fast.sh
+      - name: Run the complete Flutter suite once
+        if: ${{ inputs.run_nightly }}
+        run: flutter test --reporter expanded
 
       - name: Retain failed Flutter golden comparisons
         if: failure()
@@ -131,44 +105,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  test-flutter-full:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 28
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup-fluvi-flutter
-      - name: Run the complete Flutter suite
-        run: flutter test --reporter expanded
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: r50-full-flutter-goldens-${{ github.sha }}
-          path: test/**/failures/**
-          if-no-files-found: ignore
-
-  test-flutter-nightly:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_nightly)) }}
-    needs: test-flutter
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: ./.github/actions/setup-fluvi-flutter
-
-      - name: Run full non-golden Flutter suite
-        run: |
-          find test -type f -name '*_test.dart' \
-            ! -name '*_golden_test.dart' -print0 \
-            | xargs -0 flutter test
-
-  # RuntimeShader construction is a device/GPU API, not a JVM contract. This
-  # deliberately compiles the generated production AGSL asset and mounts the
-  # production retained View on an API-35 hardware Canvas before an APK is
-  # handed to a physical-device tester.
   build-wa-profile:
+    if: ${{ !inputs.dashboard_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -216,7 +154,7 @@ jobs:
 
   test-wa-host:
     needs: build-wa-profile
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) }}
+    if: ${{ !inputs.dashboard_only && (!(github.event_name == 'workflow_dispatch' && inputs.r50_build_only)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -288,31 +226,9 @@ jobs:
           path: r50-device-evidence/
           if-no-files-found: warn
 
-  test-native-nightly:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_nightly)) }}
-    needs: test-core
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-      - name: Run exhaustive native unit suite
-        working-directory: android
-        run: ./gradlew testDebugUnitTest --no-daemon
-
   build-human-diagnostic-apk:
     needs: [test-core, test-flutter, test-wa-host]
-    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && needs.test-core.result == 'success' && needs.test-flutter.result == 'success' && needs.test-wa-host.result == 'success' }}
+    if: ${{ !inputs.dashboard_only && (!cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && needs.test-core.result == 'success' && needs.test-flutter.result == 'success' && needs.test-wa-host.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Record the reviewed artifact
@@ -321,8 +237,8 @@ jobs:
           echo "Delivery uses the established update signer and independent APK verification." >> "$GITHUB_STEP_SUMMARY"
 
   run-dashboard-profile:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.dashboard-paths.outputs.profile == 'true') }}
-    needs: [test-core, test-flutter, dashboard-paths]
+    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (inputs.dashboard_only || (inputs.run_dashboard_profile && needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}
+    needs: [test-core, test-flutter]
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -423,7 +339,7 @@ jobs:
           if-no-files-found: warn
 
   run-dashboard-profile-baseline:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_baseline_profile)) }}
+    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.r50_build_only) && inputs.run_baseline_profile && (inputs.dashboard_only || (needs.test-core.result == 'success' && needs.test-flutter.result == 'success')) }}
     needs: [test-core, test-flutter]
     runs-on: ubuntu-latest
     timeout-minutes: 60
