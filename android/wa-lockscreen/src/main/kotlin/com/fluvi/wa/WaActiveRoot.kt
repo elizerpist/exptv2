@@ -6,7 +6,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
 internal enum class WaRootResult(val requested: Boolean = false) {
-    STOCK, SKIPPED, NO_REFRESH, DISPLAYS, AMBIGUOUS, WRONG_TARGET, CACHE_OFF,
+    STOCK, SKIPPED, NO_REFRESH, CLEAR_FAILED, DISPLAYS, AMBIGUOUS, WRONG_TARGET, CACHE_OFF,
     REQUESTED(true), MISSING(true), MISMATCH(true), MATCH(true),
 }
 
@@ -17,12 +17,13 @@ internal class WaActiveRoot(
     private val singleDisplay: Boolean,
 ) {
     // getRootInActiveWindow targets the current active window globally. Use it only
-    // after an ordinary cache clear for this exact subtree and the application veto.
+    // after a cache clear for this scan's event target and the application veto.
     fun candidate(windows: List<AccessibilityWindowInfo>, sample: WaWakeSample): AccessibilityWindowInfo? {
         fun skip(reason: WaRootResult): AccessibilityWindowInfo? {
             sample.activeResult = reason
             return null
         }
+        if (freshWindow < 0 && sample.activeHint != WaWakeHint.NONE) return skip(WaRootResult.CLEAR_FAILED)
         if (!singleDisplay) return skip(WaRootResult.DISPLAYS)
         if (freshWindow < 0) return skip(WaRootResult.NO_REFRESH)
         val active = windows.singleOrNull { it.isActive } ?: return skip(WaRootResult.AMBIGUOUS)

@@ -77,7 +77,7 @@ internal class WaWakeTrial {
     fun lines() = buildString {
         append("wakePlan=STOCK,ACTIVE,ACTIVE,STOCK activeFlags=36 wakeClock=elapsedRealtimeNanos zeroTime=UNOBSERVED ")
         append("wakeRead=scan,queued,workerStart,fetchStart,fetchEnd,workerEnd,returned,workerResult,canceled,")
-        append("roots,rootNs,children,childNs,maxChildNs,activeResult,activeNs,nullRoots,nullChildren\n")
+        append("roots,rootNs,children,childNs,maxChildNs,activeResult,activeNs,nullRoots,nullChildren,activeHint\n")
         for ((i, wake) in wakes.withIndex()) {
             fun delta(at: Long) = if (at == 0L) -1L else at - wake.open
             with(wake) {
@@ -128,6 +128,7 @@ internal class WaWakeSample(
     var childNs = 0L
     var maxChildNs = 0L
     var activeResult = if (active) WaRootResult.SKIPPED else WaRootResult.STOCK
+    var activeHint = WaWakeHint.NONE
     var activeNs = 0L
     var missingRoots = 0
     var missing = 0
@@ -164,5 +165,5 @@ internal class WaWakeSample(
 
     fun fields() = "$scan,$queued,$workerStart,$fetchStart,$fetchEnd,$workerEnd,$returned," +
         "${result ?: "UNOBSERVED"},${if (canceled) 1 else 0},$roots,$rootNs,$children,$childNs," +
-        "$maxChildNs,$activeResult,$activeNs,$missingRoots,$missing"
+        "$maxChildNs,$activeResult,$activeNs,$missingRoots,$missing,$activeHint"
 }

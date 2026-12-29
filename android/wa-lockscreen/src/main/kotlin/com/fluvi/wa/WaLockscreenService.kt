@@ -43,10 +43,10 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     private var wakeRead: WaWakeRead? = null
     private val wakeRefresh = WaWakeRefresh(
         post = { main.post(it) }, remove = { main.removeCallbacks(it) },
-    ) { received, eventTime, subtreeWindow ->
+    ) { received, eventTime, target ->
         val type = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         if (checkState(WaSource.ACCESSIBILITY, received, type, eventTime)) {
-            offerScan(WaSource.ACCESSIBILITY, type, received, eventTime, subtreeWindow)
+            offerScan(WaSource.ACCESSIBILITY, type, received, eventTime, target)
         }
     }
     private var lastState = WaSystemState.UNKNOWN
@@ -164,15 +164,14 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             !hasOrbAttachment() && ambient?.hasWindow != true && !tracking.awaiting(session) &&
             event.packageName?.toString() in WaLockscreenScene.systemUiPackages
         ) {
-            val subtreeWindow = if (Build.VERSION.SDK_INT >= 33 && event.displayId == Display.DEFAULT_DISPLAY &&
-                event.contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
-            ) event.windowId else -1
+            val target = WaWakeTarget.from(event, Build.VERSION.SDK_INT, opening = false)
+            val subtreeWindow = target.subtreeWindow
             // The diagnostic eventTime is zero when capture is off and there is no owner.
             if (wakeRead?.join(subtreeWindow, event.eventTime) == true) {
                 record(WaStage.FILTERED, WaSource.ACCESSIBILITY, received, type, eventTime)
                 return
             }
-            if (wakeRefresh.offer(callback, eventTime, subtreeWindow)) {
+            if (wakeRefresh.offer(callback, eventTime, target)) {
                 wakeRead = null
                 scanId++
                 scan?.cancel()
@@ -181,6 +180,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             return
         }
         // Visible owners always check for a negative before filtering.
+        val beforeCheck = episode.id
         if (!checkState(WaSource.ACCESSIBILITY, callback, type, eventTime)) return
         if (ownsOrbEvent(event.windowId) ||
             (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
@@ -202,7 +202,10 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             }
             source?.recycle()
         }
-        offerScan(WaSource.ACCESSIBILITY, type, callback, eventTime)
+        val target = if (episode.id != beforeCheck) {
+            WaWakeTarget.from(event, Build.VERSION.SDK_INT, opening = true)
+        } else WaWakeTarget.NONE
+        offerScan(WaSource.ACCESSIBILITY, type, callback, eventTime, target)
     }
 
     private fun isPowerMenuHint(event: AccessibilityEvent, source: AccessibilityNodeInfo): Boolean {
@@ -339,14 +342,14 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
 
     private fun offerScan(
         source: WaSource, type: Int = 0, received: Long = 0, eventTime: Long = 0,
-        subtreeWindow: Int = -1,
+        target: WaWakeTarget = WaWakeTarget.NONE,
     ) {
         wakeRefresh.cancel()
         val id = ++scanId
         val owner = episode.id
         scan?.cancel()
-        val initial = if (subtreeWindow >= 0 && !episode.entranceAdmitted && !hasOrbAttachment()) {
-            WaWakeRead(subtreeWindow, SystemClock.uptimeMillis())
+        val initial = if (target.subtreeWindow >= 0 && !episode.entranceAdmitted && !hasOrbAttachment()) {
+            WaWakeRead(target.subtreeWindow, SystemClock.uptimeMillis())
         } else null
         wakeRead = initial
         val powerNode = powerMenuSource?.let(AccessibilityNodeInfo::obtain)
@@ -377,7 +380,8 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                         val observation = attempt
                         // Android may cache both the window list and nodes until a callback
                         // is delivered. Read after invalidating both on the serial reader.
-                        val cleared = initial != null && Build.VERSION.SDK_INT >= 33 && try {
+                        val activeWindow = target.activeWindow(sample)
+                        val cleared = (initial != null || activeWindow >= 0) && Build.VERSION.SDK_INT >= 33 && try {
                             clearCache()
                         } catch (_: RuntimeException) {
                             false
@@ -392,7 +396,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                             sample?.fetchEnd = SystemClock.elapsedRealtimeNanos()
                             if (observation != null) observation.fetchEndNs = SystemClock.elapsedRealtimeNanos()
                             val active = if (sample?.active == true && Build.VERSION.SDK_INT == 37) {
-                                WaActiveRoot(this@WaLockscreenService, if (cleared) subtreeWindow else -1,
+                                WaActiveRoot(this@WaLockscreenService, if (cleared) activeWindow else -1,
                                     displays?.size() == 1)
                             } else null
                             WaLockscreenScene.inspect(windows, powerNode, observation?.let { row ->
@@ -724,8 +728,11 @@ internal enum class WaLockscreenScene {
                         root.recycle()
                     }
                 }
-                if (target != null && (sample == null || sample.activeResult != WaRootResult.MATCH ||
-                    sample.missingRoots != 0 || sample.missing != 0)) return WaSceneReading.UNKNOWN
+                // A failed refresh or incomplete fallback can still veto, never grant.
+                if (target != null && sample?.activeResult != WaRootResult.MATCH) return WaSceneReading.UNKNOWN
+                if (sample != null && (target != null || sample.activeHint != WaWakeHint.NONE) &&
+                    (sample.activeResult == WaRootResult.CLEAR_FAILED || sample.missingRoots != 0 || sample.missing != 0)
+                ) return WaSceneReading.UNKNOWN
             } finally {
                 windows.forEach { it.recycle() }
             }

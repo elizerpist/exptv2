@@ -13,13 +13,15 @@ void main() {
         .last
         .split('private fun isPowerMenuHint')
         .first;
-    expect(ingress, contains('event.displayId == Display.DEFAULT_DISPLAY'));
+    final target = File('$wa/WaWakeRefresh.kt').readAsStringSync();
+    expect(target, contains('event.displayId != Display.DEFAULT_DISPLAY'));
     expect(
-      ingress,
+      target,
       contains(
-        'event.contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE',
+        '!opening && event.contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE',
       ),
     );
+    expect(ingress, contains('val subtreeWindow = target.subtreeWindow'));
     expect(ingress, contains('join(subtreeWindow, event.eventTime)'));
     expect(
       ingress.indexOf('!hasOrbAttachment()'),
@@ -44,6 +46,24 @@ void main() {
       contains('wakeRead = null'),
     );
   });
+
+  test(
+    'fresh active targets do not widen subtree sharing or survive a failed clear',
+    () {
+      final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
+      final scan = service.split('private fun offerScan(').last;
+      expect(service, contains('episode.id != beforeCheck'));
+      expect(
+        service,
+        contains('wakeRefresh.offer(callback, eventTime, target)'),
+      );
+      expect(scan, contains('WaWakeRead(target.subtreeWindow,'));
+      expect(scan, contains('target.activeWindow(sample)'));
+      expect(scan, contains('initial != null || activeWindow >= 0'));
+      expect(scan, contains('if (cleared) activeWindow else -1'));
+      expect(scan, contains('wakeRefresh.offer(received, eventTime)'));
+    },
+  );
 
   test('only pre-attachment content bursts can defer gate work', () {
     final service = File('$wa/WaLockscreenService.kt').readAsStringSync();

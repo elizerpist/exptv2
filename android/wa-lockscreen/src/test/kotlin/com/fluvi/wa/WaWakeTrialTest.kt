@@ -9,6 +9,18 @@ import org.mockito.Mockito.*
 
 @Suppress("DEPRECATION")
 class WaWakeTrialTest {
+    @Test fun reportDistinguishesActiveHintsFromResultsEvenWhenSupersededBeforeWorkerStart() {
+        val trial = WaWakeTrial()
+        trial.observe(27, WaStage.EPISODE_OPEN, 1)
+        trial.observe(28, WaStage.EPISODE_OPEN, 2)
+        val queued = trial.begin(28, 29712, 3)!!
+        trial.finish(queued, canceled = true, at = 4)
+        val lines = trial.lines().lines()
+        assertTrue(lines.first().endsWith("nullRoots,nullChildren,activeHint"))
+        assertTrue(lines.single { it.startsWith("WAKE_READ") }.endsWith(",SKIPPED,0,0,0,NONE"))
+        assertEquals(listOf(0, 0), trial.matches())
+    }
+
     @Test fun experimentRequiresHumanAndroid17OrdinaryTimeoutAndNoAmbient() {
         assertTrue(WaWakeTrial.supported(true, "HUMAN_DIAGNOSTIC", 37, 50, false))
         assertFalse(WaWakeTrial.supported(false, "HUMAN_DIAGNOSTIC", 37, 50, false))

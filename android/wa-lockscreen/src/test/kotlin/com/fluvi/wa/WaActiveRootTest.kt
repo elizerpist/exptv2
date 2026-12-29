@@ -2,6 +2,7 @@ package com.fluvi.wa
 
 import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.Job
@@ -72,6 +73,43 @@ class WaActiveRootTest {
         verify(system, never()).root
         verify(other).recycle()
         verify(system).recycle()
+    }
+
+    @Test fun earlyHintCannotGrantOnFailedClearOrIncompleteFallbackAndStillChecksVetoes() = runBlocking<Unit> {
+        val event = mock(AccessibilityEvent::class.java)
+        `when`(event.eventType).thenReturn(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        `when`(event.packageName).thenReturn("com.android.systemui")
+        `when`(event.contentChangeTypes).thenReturn(5)
+        `when`(event.windowId).thenReturn(12)
+        `when`(event.displayId).thenReturn(0)
+        val target = WaWakeTarget.from(event, 37, opening = false)
+        `when`(system.root).thenReturn(root)
+        mockStatic(AccessibilityNodeInfo::class.java).use { nodes ->
+            nodes.`when`<AccessibilityNodeInfo> { AccessibilityNodeInfo.obtain(root) }.thenReturn(copy)
+            suspend fun inspect(cleared: Boolean, windows: List<AccessibilityWindowInfo>): WaSceneReading {
+                val read = WaWakeSample(28, 29714, 49, true) { ++time }
+                val id = target.activeWindow(read)
+                assertEquals(12, id)
+                val active = WaActiveRoot(service, if (cleared) id else -1, true)
+                val result = WaLockscreenScene.inspect(windows, null, sample = read, activeRoot = active)
+                if (!cleared && result != WaSceneReading.APP_WINDOW_PRESENT) {
+                    assertEquals(WaRootResult.CLEAR_FAILED, read.activeResult)
+                }
+                return result
+            }
+            assertEquals(WaSceneReading.UNKNOWN, inspect(false, listOf(system)))
+            `when`(system.isActive).thenReturn(false)
+            assertEquals(WaSceneReading.UNKNOWN, inspect(true, listOf(system, other)))
+            `when`(other.type).thenReturn(AccessibilityWindowInfo.TYPE_APPLICATION)
+            assertEquals(WaSceneReading.APP_WINDOW_PRESENT, inspect(false, listOf(system, other)))
+            `when`(copy.viewIdResourceName).thenReturn("element:BouncerContent")
+            assertEquals(WaSceneReading.NODE_RESTRICTION, inspect(false, listOf(system)))
+            verify(service, never()).getRootInActiveWindow(anyInt())
+            `when`(system.isActive).thenReturn(true)
+            `when`(copy.viewIdResourceName).thenReturn(null)
+            assertEquals(WaSceneReading.MAIN, inspect(true, listOf(system)))
+            verify(service).getRootInActiveWindow(36)
+        }
     }
 
     @Test fun replacesOnlyTheMatchingRootAndInspectsOtherWindows() = runBlocking {
