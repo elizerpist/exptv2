@@ -112,8 +112,18 @@ object WaLockscreenCapture {
         active?.takeIf { it.id == capture }?.trial?.finish(sample, canceled, SystemClock.elapsedRealtimeNanos())
     }
 
-    internal fun scanEnded(capture: String?) {
-        active?.takeIf { capture != null && it.id == capture }?.evidence?.scanEnded()
+    internal fun invalidateWake(
+        scan: Long, cause: WaWakeCause, source: WaSource, type: Int, received: Long, eventTime: Long,
+        reason: WaHideReason = WaHideReason.NONE,
+    ): WaWakeCut? {
+        val trial = active?.trial?.takeIf { it.ordinary } ?: return null
+        return trial.invalidate(scan, SystemClock.elapsedRealtimeNanos(), cause, source, type, received, eventTime, reason)
+    }
+
+    internal fun scanEnded(capture: String?, sample: WaWakeSample?) {
+        val session = active?.takeIf { capture != null && it.id == capture } ?: return
+        if (sample != null) session.trial?.end(sample)
+        session.evidence.scanEnded()
     }
 
     internal fun ingress(
@@ -162,6 +172,7 @@ object WaLockscreenCapture {
             displayId, windowAlias, eventClass, windowChanges, contentChanges,
         )
         current.evidence.observe(row)
+        if (stage == WaStage.CALLBACK) current.trial?.callback(row)
         current.trial?.observe(episode, stage, elapsed, owner?.window ?: 0L, scene, scan)
         trace(current.lease.requested, row)
     }
@@ -228,7 +239,7 @@ object WaLockscreenCapture {
                     }
                     status(app, armAvailable = purpose == "HUMAN_DIAGNOSTIC").also {
                         it["wakeTrialAvailable"] = trialSupported(app, purpose, WaCaptureTimeout.ORDINARY)
-                        session?.trial?.let { trial ->
+                        session?.trial?.takeUnless { it.ordinary }?.let { trial ->
                             it["wakeMs"] = trial.progress()
                             it["wakeMatches"] = trial.matches()
                         }
@@ -293,8 +304,12 @@ object WaLockscreenCapture {
             return armResult.error
         }
         val session = try {
-            Session(id, identity, sizeDp(), owner, lease, home, WaSystemReader(context),
-                if (wakeTrial) WaWakeTrial() else null)
+            val trial = when {
+                wakeTrial -> WaWakeTrial()
+                trialSupported(context, purpose, requested) -> WaWakeTrial(ordinary = true)
+                else -> null
+            }
+            Session(id, identity, sizeDp(), owner, lease, home, WaSystemReader(context), trial)
         } catch (_: RuntimeException) {
             owner.timeout.restore(lease)
             withContext(Dispatchers.IO) { marker(context).delete() }

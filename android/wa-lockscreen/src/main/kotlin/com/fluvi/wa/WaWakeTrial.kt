@@ -3,7 +3,7 @@ package com.fluvi.wa
 import android.os.SystemClock
 
 /** One opt-in capture, owned by Main. The independent summaries survive raw ring eviction. */
-internal class WaWakeTrial {
+internal class WaWakeTrial(val ordinary: Boolean = false) {
     companion object {
         fun supported(humanBuild: Boolean, purpose: String?, api: Int, armMs: Long, ambient: Boolean) =
             humanBuild && purpose == "HUMAN_DIAGNOSTIC" && api == 37 &&
@@ -14,11 +14,28 @@ internal class WaWakeTrial {
     }
 
     private val wakes = ArrayList<Wake>(MAX_WAKES)
+    private var current: WaWakeSample? = null
+    private var callback: WaTraceRing.Row? = null
+
+    fun callback(row: WaTraceRing.Row) {
+        if (ordinary) callback = row
+    }
+
+    fun invalidate(
+        scan: Long, at: Long, cause: WaWakeCause, source: WaSource, type: Int = 0,
+        received: Long = 0, eventUp: Long = 0, reason: WaHideReason = WaHideReason.NONE,
+    ): WaWakeCut? = current?.takeIf { it.scan == scan }?.cut
+        ?.invalidate(at, cause, source, type, received, eventUp, reason, callback)
+
+    fun end(sample: WaWakeSample) {
+        if (current === sample) current = null
+    }
 
     fun observe(
         episode: Long, stage: WaStage, at: Long, window: Long = 0, scene: WaLockscreenScene? = null, scan: Long = 0,
     ) {
         if (stage == WaStage.EPISODE_OPEN) {
+            if (ordinary && wakes.isNotEmpty()) return
             if (wakes.size < MAX_WAKES && episode > (wakes.lastOrNull()?.episode ?: 0L)) {
                 wakes += Wake(episode, at, active = wakes.size == 1 || wakes.size == 2,
                     coordinate = wakes.size == 1 || wakes.size == 3)
@@ -26,6 +43,7 @@ internal class WaWakeTrial {
             return
         }
         val wake = wakes.lastOrNull()?.takeIf { it.episode == episode } ?: return
+        if (stage == WaStage.SCAN_APPLY && current?.scan == scan) current?.cut?.appliedNs = at
         when (stage) {
             WaStage.SCAN_APPLY -> if (scene == WaLockscreenScene.MAIN && wake.main == 0L) {
                 wake.main = at
@@ -42,11 +60,17 @@ internal class WaWakeTrial {
         }
     }
 
-    fun begin(episode: Long, scan: Long, at: Long): WaWakeSample? {
+    fun begin(
+        episode: Long, scan: Long, at: Long, now: () -> Long = SystemClock::elapsedRealtimeNanos,
+    ): WaWakeSample? {
         val wake = wakes.lastOrNull()?.takeIf { it.episode == episode && it.attach == 0L } ?: return null
         wake.attempts++
-        return WaWakeSample(episode, scan, at, wake.active).also {
+        return WaWakeSample(episode, scan, at, wake.active, now).also {
             it.coordinateDisplay = wake.coordinate && wake.attempts == 1
+            if (ordinary) {
+                it.cut = WaWakeCut()
+                current = it
+            }
         }
     }
 
@@ -66,9 +90,10 @@ internal class WaWakeTrial {
         wake.missing += sample.missing
         // Keep early attempts and the latest scan even if cancellation arrives out of order.
         wake.samples.add(sample)
-        if (wake.samples.size > MAX_SAMPLES) {
+        val limit = if (ordinary) 40 else MAX_SAMPLES
+        if (wake.samples.size > limit) {
             wake.samples.sortBy { it.scan }
-            wake.samples.removeAt(MAX_SAMPLES - 1)
+            wake.samples.removeAt(limit - 1)
         }
     }
 
@@ -78,7 +103,9 @@ internal class WaWakeTrial {
     fun matches() = wakes.map { it.matches }
 
     fun lines() = buildString {
-        append("wakePlan=STOCK,ACTIVE,ACTIVE,STOCK activeFlags=36 displayPlan=CONTROL,JOIN,CONTROL,JOIN wakeClock=elapsedRealtimeNanos zeroTime=UNOBSERVED ")
+        if (ordinary) append("wakePlan=STOCK displayPlan=OFF wakeCut=1 ")
+        else append("wakePlan=STOCK,ACTIVE,ACTIVE,STOCK activeFlags=36 displayPlan=CONTROL,JOIN,CONTROL,JOIN ")
+        append("wakeClock=elapsedRealtimeNanos zeroTime=UNOBSERVED ")
         append("wakeRead=scan,queued,workerStart,fetchStart,fetchEnd,workerEnd,returned,workerResult,canceled,")
         append("roots,rootNs,children,childNs,maxChildNs,activeResult,activeNs,nullRoots,nullChildren,activeHint\n")
         for ((i, wake) in wakes.withIndex()) {
@@ -91,6 +118,7 @@ internal class WaWakeTrial {
                 append("activeMatches=$matches nullRoots=$missingRoots nullChildren=$missing\n")
                 for (s in samples.sortedBy { it.scan }) {
                     append("WAKE_READ e=$episode ${s.fields()}\n")
+                    s.cut?.let { append(it.line(s)) }
                     s.display?.let { d ->
                         append("WAKE_DISPLAY e=$episode scan=${s.scan} coordinate=$coordinate ")
                         append("signalEl=${d.signalNs} eligible=${d.eligible} joined=${d.joined} refreshEl=${d.refreshNs} ")
@@ -126,6 +154,11 @@ internal class WaWakeSample(
     val now: () -> Long = SystemClock::elapsedRealtimeNanos,
 ) {
     var coordinateDisplay = false
+    var cut: WaWakeCut? = null
+    fun completed(reading: WaSceneReading, at: Long = if (cut == null) 0L else now()) {
+        result = reading
+        cut?.resultNs = at
+    }
     var display: WaDisplayWake? = null
     var refreshFetchStart = 0L
     var refreshFetchEnd = 0L
@@ -172,7 +205,9 @@ internal class WaWakeSample(
                 }
             }
         } finally {
-            val elapsed = now() - start
+            val end = now()
+            cut?.call(true, start, end)
+            val elapsed = end - start
             rootNs += elapsed
             if (useActive) activeNs = elapsed
         }
@@ -184,7 +219,9 @@ internal class WaWakeSample(
         return try {
             read().also { if (it == null) missing++ }
         } finally {
-            val elapsed = now() - start
+            val end = now()
+            cut?.call(false, start, end)
+            val elapsed = end - start
             childNs += elapsed
             maxChildNs = maxOf(maxChildNs, elapsed)
         }

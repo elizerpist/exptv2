@@ -176,7 +176,9 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             if (wakeRefresh.offer(callback, eventTime, target)) {
                 wakeRead = null
                 displayWake = null
-                scanId++
+                val old = scanId++
+                WaLockscreenCapture.invalidateWake(old, WaWakeCause.CONTENT_BATCH, WaSource.ACCESSIBILITY,
+                    type, callback, eventTime)?.cancelRequestNs = SystemClock.elapsedRealtimeNanos()
                 scan?.cancel()
                 scan = null
             }
@@ -373,6 +375,8 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         wakeRefresh.cancel()
         val id = ++scanId
         val owner = episode.id
+        WaLockscreenCapture.invalidateWake(id - 1, WaWakeCause.REPLACE, source,
+            type, received, eventTime)?.cancelRequestNs = SystemClock.elapsedRealtimeNanos()
         scan?.cancel()
         val initial = if (target.subtreeWindow >= 0 && !episode.entranceAdmitted && !hasOrbAttachment()) {
             WaWakeRead(target.subtreeWindow, SystemClock.uptimeMillis())
@@ -398,7 +402,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                 !hasOrbAttachment() && ambient?.hasWindow != true && powerNode == null) {
                 WaLockscreenCapture.beginWakeRead(capture, sessionId, owner, id)
             } else null
-            val display = if (openingDisplay && sample != null && capture != null) {
+            val display = if (openingDisplay && sample != null && sample.cut == null && capture != null) {
                 WaDisplayWake(capture, sessionId, owner, id, generation, lastState, sample.coordinateDisplay)
             } else null
             if (display != null) {
@@ -449,7 +453,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                         val observed = if (display != null && sample != null) {
                             display.inspect(sample, { clearCache() }, ::read)
                         } else read(null)
-                        sample?.result = observed
+                        sample?.completed(observed)
                         ScanResult(observed, begin, SystemClock.uptimeMillis(), cleared)
                     } finally {
                         sample?.workerEnd = SystemClock.elapsedRealtimeNanos()
@@ -535,7 +539,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             } finally {
                 if (displayWake === display) displayWake = null
                 if (wakeRead === initial) wakeRead = null
-                WaLockscreenCapture.scanEnded(capture)
+                WaLockscreenCapture.scanEnded(capture, sample)
                 powerNode?.recycle()
             }
         }
@@ -581,6 +585,8 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         displayWake = null
         if (reason == WaHideReason.POWER_MENU) tracking.discardPending(session)
         val revokedScan = scanId++
+        val cut = WaLockscreenCapture.invalidateWake(revokedScan, WaWakeCause.WITHDRAW, source,
+            type, received, eventTime, reason)
         val revoked = scan
         val owner = orbOwner()
         val previousScene = scene
@@ -600,6 +606,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             )
         }
         val hide = hideOrb(reason, unlock)
+        cut?.cancelRequestNs = SystemClock.elapsedRealtimeNanos()
         revoked?.cancel()
         WaLockscreenCapture.record(
             if (terminal) WaStage.TERMINAL else WaStage.DENIED, source,
