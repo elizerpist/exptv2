@@ -6,6 +6,7 @@ void main() {
   const native = 'android/app/src/main/kotlin/com/fluvi/app';
   const wa = 'android/wa-lockscreen/src/main/kotlin/com/fluvi/wa';
 
+  final coordinator = File('$wa/WaScanCoordinator.kt').readAsStringSync();
   final reader = File('$wa/WaSceneReader.kt').readAsStringSync();
 
   void ordered(String body, String before, String after) {
@@ -13,6 +14,26 @@ void main() {
     expect(body, contains(after));
     expect(body.indexOf(before), lessThan(body.indexOf(after)));
   }
+
+  String section(String start, String end) {
+    final begin = coordinator.indexOf(start);
+    expect(begin, greaterThanOrEqualTo(0));
+    final limit = coordinator.indexOf(end, begin + start.length);
+    expect(limit, greaterThan(begin));
+    return coordinator.substring(begin, limit);
+  }
+
+  late final scan = section('fun offerScan(', 'fun withdraw(');
+  late final withdrawal = section('fun withdraw(', 'fun record(');
+  late final batch = section('fun contentChanged(', 'fun offerScan(');
+
+  test('scan validity is checked before application and after suspension', () {
+    ordered(scan, 'if (!current())', 'host.checkState(WaSource.SCAN_APPLY)');
+    ordered(scan, 'yield()', 'if (current()');
+    ordered(scan, 'if (current()', 'host.checkState(WaSource.ADD_RECHECK)');
+    ordered(withdrawal, 'scanId++', 'host.hideOrb(');
+    ordered(withdrawal, 'host.hideOrb(', 'revoked?.cancel()');
+  });
 
   test('wake preparation stays detached until normal MAIN admission', () {
     final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
@@ -34,7 +55,6 @@ void main() {
       expect(widget, isNot(contains(forbidden)));
     }
     expect(service, contains('addIdleHandler'));
-    final scan = service.split('private fun offerScan(').last;
     expect(scan, contains('checkState(WaSource.ADD_RECHECK)'));
     expect(
       scan.indexOf('showOrb('),
@@ -68,23 +88,16 @@ void main() {
         .first;
     expect(refresh, contains('source == WaSource.DISPLAY && episode.id !='));
     expect(refresh, contains('source == WaSource.SCREEN_ON'));
-    expect(refresh.indexOf('checkState('), greaterThanOrEqualTo(0));
-    expect(refresh.indexOf('checkState('), lessThan(refresh.indexOf('.join(')));
+    ordered(refresh, 'checkState(', 'scans.joinScreenOn()');
+    expect(coordinator, contains('isActive && displayWake?.join('));
     expect(refresh, contains('!episode.entranceAdmitted'));
     expect(refresh, contains('!hasOrbAttachment()'));
-    final scan = service.split('private fun offerScan(').last;
     expect(scan, contains('openingDisplay && sample'));
     expect(scan, contains('displayWake ==='));
     expect(scan, contains('checkState(WaSource.SCAN_APPLY)'));
     expect(scan, contains('checkState(WaSource.ADD_RECHECK)'));
-    expect(
-      service.split('private fun withdraw(').last,
-      contains('displayWake = null'),
-    );
-    expect(
-      service.split('if (wakeRefresh.offer(').last.split('return').first,
-      contains('displayWake = null'),
-    );
+    expect(withdrawal, contains('displayWake = null'));
+    expect(batch, contains('displayWake = null'));
   });
 
   test('late wake invalidations require the same subtree and a fresh read', () {
@@ -104,32 +117,22 @@ void main() {
     );
     expect(ingress, contains('val subtreeWindow = target.subtreeWindow'));
     expect(ingress, contains('join(subtreeWindow, event.eventTime)'));
-    expect(
-      ingress.indexOf('!hasOrbAttachment()'),
-      lessThan(ingress.indexOf('join(subtreeWindow')),
-    );
-    final scan = service.split('private fun offerScan(').last;
-    ordered(scan, 'sceneReader.read(', 'retryNeeded(');
+    ordered(ingress, '!hasOrbAttachment()', 'join(subtreeWindow');
+    expect(service, contains('sceneReader::read'));
+    ordered(scan, 'val result = read(', 'retryNeeded(');
     ordered(reader, 'withContext(reader)', 'service.clearCache()');
     ordered(reader, 'service.clearCache()', 'service.windowsOnAllDisplays');
     ordered(scan, 'WaLockscreenScene.RESTRICTED', 'retryNeeded(');
     ordered(scan, 'retryNeeded(', 'showOrb(');
-    expect(
-      service.split('private fun withdraw(').last,
-      contains('wakeRead = null'),
-    );
+    expect(withdrawal, contains('wakeRead = null'));
   });
 
   test(
     'fresh active targets do not widen subtree sharing or survive a failed clear',
     () {
       final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
-      final scan = service.split('private fun offerScan(').last;
       expect(service, contains('episode.id != beforeCheck'));
-      expect(
-        service,
-        contains('wakeRefresh.offer(callback, eventTime, target)'),
-      );
+      expect(batch, contains('wakeRefresh.offer(callback, eventTime, target)'));
       expect(scan, contains('WaWakeRead(target.subtreeWindow,'));
       expect(reader, contains('request.target.activeWindow(sample)'));
       expect(scan, contains('WaReadRequest(target, initial != null,'));
@@ -145,10 +148,12 @@ void main() {
     expect(ingress, contains('AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED'));
     expect(ingress, contains('!hasOrbAttachment()'));
     expect(ingress, contains('!episode.entranceAdmitted'));
-    expect(ingress, contains('wakeRefresh.offer('));
-    final withdrawal = service.split('private fun withdraw(').last;
+    expect(
+      ingress,
+      contains('scans.contentChanged(callback, eventTime, target)'),
+    );
+    expect(batch, contains('wakeRefresh.offer('));
     expect(withdrawal, contains('wakeRefresh.cancel()'));
-    final scan = service.split('private fun offerScan(').last;
     expect(scan, contains('wakeRefresh.cancel()'));
     expect(scan, contains('window == null && episode.entranceAdmitted'));
     expect(scan, contains('checkState(WaSource.ADD_RECHECK)'));
@@ -167,7 +172,7 @@ void main() {
       final gate = service
           .split('private fun checkState(')
           .last
-          .split('private fun offerScan(')
+          .split('private fun terminalSignal(')
           .first;
       expect(gate, contains('observeDeviceLock = owner != null'));
       expect(gate, contains('episode.terminal(lastState, owner)'));

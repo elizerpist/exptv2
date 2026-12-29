@@ -12,20 +12,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 
 /** Default-display, ordinary lockscreen branch from WA 4.7.5. */
 @Suppress("DEPRECATION")
@@ -36,24 +30,37 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
     private val platform by lazy { WaSystemReader(this) }
     private val episode = WaWakeEpisode()
-    private var wakeRead: WaWakeRead? = null
-    private var displayWake: WaDisplayWake? = null
+    private val scans: WaScanCoordinator by lazy(LazyThreadSafetyMode.NONE) {
+        val host = object : WaScanHost {
+            override val session get() = this@WaLockscreenService.session
+            override val lastState get() = this@WaLockscreenService.lastState
+            override val hasAmbient get() = ambient?.hasWindow == true
+            override fun orbOwner() = this@WaLockscreenService.orbOwner()
+            override fun hasOrbAttachment() = this@WaLockscreenService.hasOrbAttachment()
+            override fun copyPowerNode() = powerMenuSource?.let(AccessibilityNodeInfo::obtain)
+            override fun revokeRestrictedAmbient() { ambient?.revoke("RESTRICTED") }
+            override fun scheduleExpiry() {
+                main.removeCallbacks(expireUnlockObservation)
+                main.postDelayed(expireUnlockObservation, WaUnlockTracking.CONFIRM_NS / 1_000_000L + 1)
+            }
+            override fun checkState(source: WaSource) = this@WaLockscreenService.checkState(source)
+            override fun showOrb(episode: Long, animate: Boolean) =
+                this@WaLockscreenService.showOrb(episode, animate)
+            override fun hideOrb(reason: WaHideReason, unlock: WaUnlockTrigger?) =
+                this@WaLockscreenService.hideOrb(reason, unlock)
+        }
+        WaScanCoordinator(host, episode, tracking, scope, wakeRefresh, sceneReader::read)
+    }
     private val wakeRefresh = WaWakeRefresh(
         post = { main.post(it) }, remove = { main.removeCallbacks(it) },
     ) { received, eventTime, target ->
         val type = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         if (checkState(WaSource.ACCESSIBILITY, received, type, eventTime)) {
-            offerScan(WaSource.ACCESSIBILITY, type, received, eventTime, target)
+            scans.offerScan(WaSource.ACCESSIBILITY, type, received, eventTime, target)
         }
     }
     private var lastState = WaSystemState.UNKNOWN
-    private var scan: Job? = null
-    private var scene = WaLockscreenScene.UNKNOWN
     private var connected = false
-    // Only main advances this ID. A reader returning from a blocking Android call
-    // can see the replacement before cancellation has propagated to its Job.
-    @Volatile
-    private var scanId = 0L
     private val tracking get() = WaLastUnlock.tracking
     private val expireUnlockObservation = Runnable { tracking.hasPending(session, SystemClock.elapsedRealtimeNanos()) }
     private var powerMenuSource: AccessibilityNodeInfo? = null
@@ -155,7 +162,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             )
         }
         if (otherDisplay) {
-            record(WaStage.FILTERED, WaSource.OTHER_DISPLAY, received, type, eventTime)
+            scans.record(WaStage.FILTERED, WaSource.OTHER_DISPLAY, received, type, eventTime)
             return
         }
         // Only batch while nothing can be visible. A late subtree notification can
@@ -168,19 +175,11 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             val target = WaWakeTarget.from(event, Build.VERSION.SDK_INT, opening = false)
             val subtreeWindow = target.subtreeWindow
             // The diagnostic eventTime is zero when capture is off and there is no owner.
-            if (wakeRead?.join(subtreeWindow, event.eventTime) == true) {
-                record(WaStage.FILTERED, WaSource.ACCESSIBILITY, received, type, eventTime)
+            if (scans.join(subtreeWindow, event.eventTime)) {
+                scans.record(WaStage.FILTERED, WaSource.ACCESSIBILITY, received, type, eventTime)
                 return
             }
-            if (wakeRefresh.offer(callback, eventTime, target)) {
-                wakeRead = null
-                displayWake = null
-                val old = scanId++
-                WaLockscreenCapture.invalidateWake(old, WaWakeCause.CONTENT_BATCH, WaSource.ACCESSIBILITY,
-                    type, callback, eventTime)?.cancelRequestNs = SystemClock.elapsedRealtimeNanos()
-                scan?.cancel()
-                scan = null
-            }
+            scans.contentChanged(callback, eventTime, target)
             return
         }
         // Visible owners always check for a negative before filtering.
@@ -190,7 +189,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
                 event.packageName != null && event.packageName.toString() !in WaLockscreenScene.systemUiPackages)
         ) {
-            record(WaStage.FILTERED, WaSource.ACCESSIBILITY, received, type, eventTime)
+            scans.record(WaStage.FILTERED, WaSource.ACCESSIBILITY, received, type, eventTime)
             return
         }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
@@ -199,7 +198,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             val source = event.source
             if (source != null && isPowerMenuHint(event, source)) {
                 fenceAmbient("POWER_MENU")
-                withdraw(WaHideReason.POWER_MENU, WaSource.ACCESSIBILITY, received, type, eventTime)
+                scans.withdraw(WaHideReason.POWER_MENU, WaSource.ACCESSIBILITY, received, type, eventTime)
                 powerMenuSource?.recycle()
                 powerMenuSource = source
                 return
@@ -209,7 +208,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         val target = if (episode.id != beforeCheck) {
             WaWakeTarget.from(event, Build.VERSION.SDK_INT, opening = true)
         } else WaWakeTarget.NONE
-        offerScan(WaSource.ACCESSIBILITY, type, callback, eventTime, target)
+        scans.offerScan(WaSource.ACCESSIBILITY, type, callback, eventTime, target)
     }
 
     private fun isPowerMenuHint(event: AccessibilityEvent, source: AccessibilityNodeInfo): Boolean {
@@ -227,12 +226,12 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
 
     protected fun orbContentChanged(readinessChanged: Boolean) {
         if (!checkState(WaSource.CONTENT, WaLockscreenCapture.callbackTime())) return
-        if (readinessChanged) offerScan(WaSource.CONTENT)
+        if (readinessChanged) scans.offerScan(WaSource.CONTENT)
         else geometryChanged()
     }
 
     protected fun entranceAllowed(expectedEpisode: Long): Boolean =
-        episode.owns(expectedEpisode) && scene == WaLockscreenScene.MAIN &&
+        episode.owns(expectedEpisode) && scans.scene == WaLockscreenScene.MAIN &&
             checkState(WaSource.ENTRANCE) && ambient?.hasWindow != true
 
     private fun startAmbientObservation(enabled: Boolean) {
@@ -279,15 +278,12 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         val previous = episode.id
         if (!checkState(source, received)) return
         if (geometry) geometryChanged()
-        if (source == WaSource.SCREEN_ON && displayWake != null &&
+        if (source == WaSource.SCREEN_ON && scans.hasDisplayWake &&
             episode.owns(previous) && !episode.entranceAdmitted && !hasOrbAttachment() &&
             ambient?.hasWindow != true && !permanentOrbRequested() && powerMenuSource == null &&
-            scan?.isActive == true && displayWake?.join(
-                WaLockscreenCapture.captureId(), session, episode.id, scanId,
-                tracking.generation, lastState, SystemClock.elapsedRealtimeNanos(),
-            ) == true
+            scans.joinScreenOn()
         ) return
-        offerScan(source, received = received, openingDisplay = source == WaSource.DISPLAY && episode.id != previous)
+        scans.offerScan(source, received = received, openingDisplay = source == WaSource.DISPLAY && episode.id != previous)
     }
 
     private fun checkState(
@@ -342,11 +338,11 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         val admitted = episode.admit(lastState)
         if (episode.id != previous) {
             tracking.invalidate(session)
-            record(WaStage.EPISODE_OPEN, source)
+            scans.record(WaStage.EPISODE_OPEN, source)
         }
         if (!admitted || !contentAvailable()) {
             val reason = if (admitted) WaHideReason.CONTENT else WaHideReason.UNKNOWN
-            withdraw(reason, source, received, type, eventTime)
+            scans.withdraw(reason, source, received, type, eventTime)
             return false
         }
         if (episode.id != previous && !ambientEnabled) {
@@ -355,147 +351,15 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             // One idle opportunity per wake. Never hold up the scan to wait for material.
             Looper.myQueue().addIdleHandler {
                 if (connected && session == service && episode.owns(opening) &&
-                    !episode.entranceAdmitted && scene == WaLockscreenScene.UNKNOWN &&
-                    scan?.isActive == true && !hasOrbAttachment() && powerMenuSource == null &&
+                    !episode.entranceAdmitted && scans.scene == WaLockscreenScene.UNKNOWN &&
+                    scans.isActive && !hasOrbAttachment() && powerMenuSource == null &&
                     ambient?.hasWindow != true && !permanentOrbRequested() && platform.read().ready
                 ) prepareOrb(opening)
                 false
             }
         }
-        record(WaStage.INGRESS, source, received, type, eventTime)
+        scans.record(WaStage.INGRESS, source, received, type, eventTime)
         return true
-    }
-
-    private fun offerScan(
-        source: WaSource, type: Int = 0, received: Long = 0, eventTime: Long = 0,
-        target: WaWakeTarget = WaWakeTarget.NONE, openingDisplay: Boolean = false,
-    ) {
-        displayWake = null
-        wakeRefresh.cancel()
-        val id = ++scanId
-        val owner = episode.id
-        WaLockscreenCapture.invalidateWake(id - 1, WaWakeCause.REPLACE, source,
-            type, received, eventTime)?.cancelRequestNs = SystemClock.elapsedRealtimeNanos()
-        scan?.cancel()
-        val initial = if (target.subtreeWindow >= 0 && !episode.entranceAdmitted && !hasOrbAttachment()) {
-            WaWakeRead(target.subtreeWindow, SystemClock.uptimeMillis())
-        } else null
-        wakeRead = initial
-        val powerNode = powerMenuSource?.let(AccessibilityNodeInfo::obtain)
-        record(WaStage.SCAN_OFFER, source, type = type, scan = id)
-        scan = scope.launch {
-            val start = SystemClock.uptimeMillis()
-            val sessionId = session
-            val window = orbOwner()
-            val generation = tracking.generation
-            val history = tracking.history(window)
-            var attempt = history?.begin(id)
-            fun finish(disposition: WaScanDisposition, atNs: Long = SystemClock.elapsedRealtimeNanos()) {
-                val current = attempt ?: return
-                attempt = null
-                history?.finish(current.finish(disposition, atNs))
-            }
-            val capture = WaLockscreenCapture.captureId()
-            record(WaStage.SCAN_START, source, type = type, scan = id)
-            val sample = if (capture != null && window == null && !episode.entranceAdmitted &&
-                !hasOrbAttachment() && ambient?.hasWindow != true && powerNode == null) {
-                WaLockscreenCapture.beginWakeRead(capture, sessionId, owner, id)
-            } else null
-            val display = if (openingDisplay && sample != null && sample.cut == null && capture != null) {
-                WaDisplayWake(capture, sessionId, owner, id, generation, lastState, sample.coordinateDisplay)
-            } else null
-            if (display != null) {
-                displayWake = display
-                sample?.display = display
-            }
-            try {
-                val result = sceneReader.read(
-                    WaReadRequest(target, initial != null, powerNode, attempt, sample, display),
-                ) { scanId == id }
-                if (sample != null) WaLockscreenCapture.finishWakeRead(capture, sample, canceled = false)
-                // Only a fresh read can keep covering older events through the
-                // first-add yield. A newer event must still supersede it.
-                if (!result.cacheCleared && wakeRead === initial) wakeRead = null
-                if (capture != null && capture == WaLockscreenCapture.captureId()) {
-                    WaLockscreenCapture.record(
-                        WaStage.SCAN_RESULT, source, sessionId, owner, window, id,
-                        type = type, scene = result.scene, detail = result.begin, detailEnd = result.end,
-                    )
-                }
-                if (id != scanId || !episode.owns(owner) || sessionId != session ||
-                    generation != tracking.generation || window != orbOwner()) {
-                    finish(WaScanDisposition.STALE)
-                    if (capture != null && capture == WaLockscreenCapture.captureId()) {
-                        WaLockscreenCapture.record(WaStage.STALE, source, sessionId, owner, window, id)
-                    }
-                    return@launch
-                }
-                if (result.scene == WaLockscreenScene.RESTRICTED) {
-                    ambient?.revoke("RESTRICTED")
-                    scene = result.scene
-                    val appWindow = result.reading == WaSceneReading.APP_WINDOW_PRESENT
-                    val decision = if (appWindow && window != null) WaTime.now() else null
-                    finish(WaScanDisposition.APPLIED, decision?.elapsedNs ?: SystemClock.elapsedRealtimeNanos())
-                    val trigger = if (decision != null && window != null) WaUnlockTrigger(
-                        window, WaHideReason.RESTRICTED, source, type, eventTime, received, decision, null,
-                        WaWithdrawalCause.APP_WINDOW_PRESENT,
-                    ) else null
-                    if (!appWindow) tracking.discardPending(session)
-                    hideOrb(WaHideReason.RESTRICTED, trigger)
-                    // Only discard an expired diagnostic draft. The view has already been withdrawn.
-                    if (trigger != null) {
-                        main.removeCallbacks(expireUnlockObservation)
-                        main.postDelayed(expireUnlockObservation, WaUnlockTracking.CONFIRM_NS / 1_000_000L + 1)
-                    }
-                    record(WaStage.SCAN_APPLY, source, type = type, scan = id)
-                    return@launch
-                }
-                if (!checkState(WaSource.SCAN_APPLY)) {
-                    finish(WaScanDisposition.GATE_DENIED)
-                    return@launch
-                }
-                if (initial?.retryNeeded(result.cacheCleared, result.reading) == true) {
-                    finish(WaScanDisposition.STALE)
-                    // One ordinary (non-sharing) refresh for the delayed notification.
-                    wakeRefresh.offer(received, eventTime)
-                    return@launch
-                }
-                finish(WaScanDisposition.APPLIED)
-                scene = result.scene
-                record(WaStage.SCAN_APPLY, source, type = type, scan = id)
-                if (scene != WaLockscreenScene.MAIN) {
-                    hideOrb(WaHideReason.UNKNOWN)
-                    return@launch
-                }
-                Log.i(TAG, "eligible session=$session scan=$id reason=$source begin=$start end=${SystemClock.uptimeMillis()}")
-                if (window == null && episode.entranceAdmitted) {
-                    record(WaStage.ADD_WAIT, source, scan = id)
-                    delay(50)
-                } else if (window == null) {
-                    // Let queued restrictions win without a restartable first-add timer.
-                    yield()
-                }
-                if (id == scanId && episode.owns(owner) && generation == tracking.generation &&
-                    window == orbOwner() && scene == WaLockscreenScene.MAIN &&
-                    checkState(WaSource.ADD_RECHECK) && episode.owns(owner) && ambient?.hasWindow != true) {
-                    if (showOrb(owner, !episode.entranceAdmitted)) episode.attached(owner)
-                }
-            } catch (cancelled: CancellationException) {
-                if (sample != null && sample.returned == 0L) {
-                    WaLockscreenCapture.finishWakeRead(capture, sample, canceled = true)
-                }
-                finish(WaScanDisposition.CANCELED)
-                if (capture != null && capture == WaLockscreenCapture.captureId()) {
-                    WaLockscreenCapture.record(WaStage.SCAN_CANCEL, source, sessionId, owner, window, id, type = type)
-                }
-                throw cancelled
-            } finally {
-                if (displayWake === display) displayWake = null
-                if (wakeRead === initial) wakeRead = null
-                WaLockscreenCapture.scanEnded(capture, sample)
-                powerNode?.recycle()
-            }
-        }
     }
 
     private fun terminalSignal(
@@ -514,63 +378,12 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             }
         }
         episode.close(barrier, observed, newSleepSignal = reason == WaHideReason.SCREEN_OFF)
-        withdraw(reason, source, received, type, eventTime, terminal = true,
+        scans.withdraw(reason, source, received, type, eventTime, terminal = true,
             state = read?.state ?: lastState.takeIf { observed }, read = read)
         tracking.invalidate(session)
         powerMenuSource?.recycle()
         powerMenuSource = null
     }
-
-    private fun withdraw(
-        reason: WaHideReason, source: WaSource, received: Long = 0,
-        type: Int = 0, eventTime: Long = 0, terminal: Boolean = false,
-        state: WaSystemState? = lastState,
-        read: WaGateRead? = null,
-    ) {
-        wakeRefresh.cancel()
-        wakeRead = null
-        displayWake = null
-        if (reason == WaHideReason.POWER_MENU) tracking.discardPending(session)
-        val revokedScan = scanId++
-        val cut = WaLockscreenCapture.invalidateWake(revokedScan, WaWakeCause.WITHDRAW, source,
-            type, received, eventTime, reason)
-        val revoked = scan
-        val owner = orbOwner()
-        val previousScene = scene
-        val unlock = if (owner != null && terminal &&
-            (reason == WaHideReason.UNLOCKED || reason == WaHideReason.USER_PRESENT)
-        ) WaUnlockTrigger(owner, reason, source, type, eventTime, received, WaTime.now(), read) else null
-        val decided = unlock?.decision?.uptimeMs ?: WaLockscreenCapture.callbackTime()
-        val decidedElapsed = unlock?.decision?.elapsedNs ?: if (decided != 0L) SystemClock.elapsedRealtimeNanos() else 0
-        scan = null
-        scene = WaLockscreenScene.UNKNOWN
-        if (owner != null && decided != 0L) {
-            WaLockscreenCapture.record(
-                WaStage.DECISION, source, session, episode.id, owner, revokedScan,
-                reason = reason, received = received, type = type, eventTime = eventTime,
-                state = state, scene = previousScene, barrier = episode.barrier,
-                atUp = decided, atElapsed = decidedElapsed,
-            )
-        }
-        val hide = hideOrb(reason, unlock)
-        cut?.cancelRequestNs = SystemClock.elapsedRealtimeNanos()
-        revoked?.cancel()
-        WaLockscreenCapture.record(
-            if (terminal) WaStage.TERMINAL else WaStage.DENIED, source,
-            session, episode.id, owner, revokedScan, hide = hide, reason = reason, received = received,
-            type = type, eventTime = eventTime, state = state, scene = previousScene,
-            barrier = episode.barrier, detail = decided, detailEnd = decidedElapsed,
-        )
-    }
-
-    private fun record(
-        stage: WaStage, source: WaSource, received: Long = 0, type: Int = 0, eventTime: Long = 0,
-        scan: Long = scanId,
-    ) = WaLockscreenCapture.record(
-        stage, source, session, episode.id, orbOwner(), scan,
-        received = received, type = type, eventTime = eventTime,
-        state = lastState, scene = scene, barrier = episode.barrier,
-    )
 
     private fun markCallback(source: WaSource, received: Long) {
         if (received == 0L) return
@@ -606,7 +419,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
 
     override fun onInterrupt() {
         fenceAmbient("INTERRUPT")
-        withdraw(WaHideReason.INTERRUPT, WaSource.INTERRUPT)
+        scans.withdraw(WaHideReason.INTERRUPT, WaSource.INTERRUPT)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -631,9 +444,5 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         scope.coroutineContext.cancelChildren()
         displays.unregisterDisplayListener(this)
         unregisterReceiver(screenEvents)
-    }
-
-    private companion object {
-        const val TAG = "FluviBalanceOrb"
     }
 }
