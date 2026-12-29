@@ -141,6 +141,10 @@ internal object FluviRuntimeCoordinator {
     @Volatile private var foregroundServiceRunning: Boolean = false
     @Volatile private var foregroundStartFailed: Boolean = false
 
+    // Main-thread only. The private, non-sticky service can only be started below.
+    // A false running flag alone is insufficient while a start is in flight.
+    private var foregroundServiceAbsent = false
+
     fun status(context: Context): FluviRuntimeStatus {
         val preferenceStore = preferences(context)
         val preferences = preferenceStore.read()
@@ -199,7 +203,7 @@ internal object FluviRuntimeCoordinator {
         }
         foregroundServiceRunning = false
         foregroundStartFailed = false
-        context.stopService(Intent(context, FluviMonitoringForegroundService::class.java))
+        stopForegroundService(context)
         requestListenerUnbind(context)
         FluviRuntimeNotificationController.reconcileVisible(context, status(context))
         return status(context)
@@ -246,7 +250,10 @@ internal object FluviRuntimeCoordinator {
 
     fun onForegroundServiceChanged(context: Context, running: Boolean) {
         foregroundServiceRunning = running
-        if (running) foregroundStartFailed = false
+        if (running) {
+            foregroundServiceAbsent = false
+            foregroundStartFailed = false
+        }
         FluviRuntimeNotificationController.publish(context, status(context))
     }
 
@@ -279,6 +286,7 @@ internal object FluviRuntimeCoordinator {
     fun reconcile(context: Context, allowForegroundStart: Boolean) {
         val settings = preferences(context).read()
         if (settings.foregroundRequested && !settings.stoppedByUser && allowForegroundStart) {
+            foregroundServiceAbsent = false
             runCatching {
                 val intent = Intent(context, FluviMonitoringForegroundService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -291,7 +299,7 @@ internal object FluviRuntimeCoordinator {
                 foregroundStartFailed = true
             }
         } else if (!settings.foregroundRequested || settings.stoppedByUser) {
-            context.stopService(Intent(context, FluviMonitoringForegroundService::class.java))
+            if (!foregroundServiceAbsent) stopForegroundService(context)
             foregroundServiceRunning = false
         }
 
@@ -316,6 +324,14 @@ internal object FluviRuntimeCoordinator {
         listenerConnected = false
         foregroundServiceRunning = false
         foregroundStartFailed = false
+        foregroundServiceAbsent = false
+    }
+
+    private fun stopForegroundService(context: Context) {
+        // Only skip later lifecycle calls once Android reports no matching service.
+        // An actual stop can still have callbacks queued, and a failure needs a retry.
+        foregroundServiceAbsent = false
+        foregroundServiceAbsent = !context.stopService(Intent(context, FluviMonitoringForegroundService::class.java))
     }
 
     private fun clearStopped(context: Context) = preferences(context).write {
