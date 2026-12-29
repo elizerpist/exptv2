@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.coroutines.coroutineContext
 
 /** Default-display, ordinary lockscreen branch from WA 4.7.5. */
@@ -39,6 +40,14 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
     private val platform by lazy { WaSystemReader(this) }
     private val episode = WaWakeEpisode()
+    private val wakeRefresh = WaWakeRefresh(
+        post = { main.post(it) }, remove = { main.removeCallbacks(it) },
+    ) { received, eventTime ->
+        val type = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        if (checkState(WaSource.ACCESSIBILITY, received, type, eventTime)) {
+            offerScan(WaSource.ACCESSIBILITY, type, received, eventTime)
+        }
+    }
     private var lastState = WaSystemState.UNKNOWN
     private var scan: Job? = null
     private var scene = WaLockscreenScene.UNKNOWN
@@ -146,7 +155,21 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             record(WaStage.FILTERED, WaSource.OTHER_DISPLAY, received, type, eventTime)
             return
         }
-        // Check for a definite negative before even a normally filtered content event.
+        // Only batch while nothing can be visible. Revoke the old allow immediately,
+        // then read live state and the full scene once for events already queued.
+        if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            episode.barrier == WaBarrier.OPEN && !episode.entranceAdmitted &&
+            !hasOrbAttachment() && ambient?.hasWindow != true && !tracking.awaiting(session) &&
+            event.packageName?.toString() in WaLockscreenScene.systemUiPackages
+        ) {
+            if (wakeRefresh.offer(callback, eventTime)) {
+                scanId++
+                scan?.cancel()
+                scan = null
+            }
+            return
+        }
+        // Visible owners always check for a negative before filtering.
         if (!checkState(WaSource.ACCESSIBILITY, callback, type, eventTime)) return
         if (ownsOrbEvent(event.windowId) ||
             (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
@@ -304,6 +327,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
     }
 
     private fun offerScan(source: WaSource, type: Int = 0, received: Long = 0, eventTime: Long = 0) {
+        wakeRefresh.cancel()
         val id = ++scanId
         val owner = episode.id
         scan?.cancel()
@@ -392,9 +416,12 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                     return@launch
                 }
                 Log.i(TAG, "eligible session=$session scan=$id reason=$source begin=$start end=${SystemClock.uptimeMillis()}")
-                if (orbOwner() == null) {
+                if (window == null && episode.entranceAdmitted) {
                     record(WaStage.ADD_WAIT, source, scan = id)
                     delay(50)
+                } else if (window == null) {
+                    // Let queued restrictions win without a restartable first-add timer.
+                    yield()
                 }
                 if (id == scanId && episode.owns(owner) && generation == tracking.generation &&
                     window == orbOwner() && scene == WaLockscreenScene.MAIN &&
@@ -447,6 +474,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         state: WaSystemState? = lastState,
         read: WaGateRead? = null,
     ) {
+        wakeRefresh.cancel()
         if (reason == WaHideReason.POWER_MENU) tracking.discardPending(session)
         val revokedScan = scanId++
         val revoked = scan

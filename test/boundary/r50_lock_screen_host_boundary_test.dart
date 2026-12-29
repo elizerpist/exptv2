@@ -6,6 +6,21 @@ void main() {
   const native = 'android/app/src/main/kotlin/com/fluvi/app';
   const wa = 'android/wa-lockscreen/src/main/kotlin/com/fluvi/wa';
 
+  test('only pre-attachment content bursts can defer gate work', () {
+    final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
+    final ingress = service.split('override fun onAccessibilityEvent').last;
+    expect(ingress, contains('AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED'));
+    expect(ingress, contains('!hasOrbAttachment()'));
+    expect(ingress, contains('!episode.entranceAdmitted'));
+    expect(ingress, contains('wakeRefresh.offer('));
+    final withdrawal = service.split('private fun withdraw(').last;
+    expect(withdrawal, contains('wakeRefresh.cancel()'));
+    final scan = service.split('private fun offerScan(').last;
+    expect(scan, contains('wakeRefresh.cancel()'));
+    expect(scan, contains('window == null && episode.entranceAdmitted'));
+    expect(scan, contains('checkState(WaSource.ADD_RECHECK)'));
+  });
+
   test(
     'the attached ORB checks device unlock before accessibility filters',
     () {
