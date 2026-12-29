@@ -34,6 +34,13 @@ class ScopeTests(unittest.TestCase):
         self.assertIn("contents: write", job)
         self.assertIn("persist-credentials: false", job)
         self.assertIn("scripts/publish-human-apk.sh", job)
+    def test_human_download_uses_build_commit_and_preserves_rolling_link(self):
+        publish = Path(__file__).with_name("publish-human-apk.sh").read_text()
+        self.assertIn('name=Fluvi-Human.apk', publish)
+        self.assertIn('versioned="Fluvi-Human-${source_sha:0:12}.apk"', publish)
+        self.assertLess(publish.index('upload_verified "$versioned"'), publish.index('rename_asset "$old"'))
+        self.assertIn('/releases/download/$tag/$versioned', publish)
+        self.assertIn('GITHUB_STEP_SUMMARY', publish)
     def test_workflow_gates(self):
         root = Path(__file__).resolve().parents[1]
         fast = (root / ".github/workflows/fluvi-iteration.yml").read_text()

@@ -91,22 +91,37 @@ if [[ -n "$old" ]]; then
     verify "$work/$name" "$sha"
     (( code > previous ))
 fi
-stage="Fluvi-Human-$source_sha.apk"
-mv "$work/$name" "$work/$stage"
-gh release upload "$tag" "$work/$stage"
 release_id=$(jq -er '.id' <<<"$release")
-new=$(gh api "repos/$GH_REPO/releases/$release_id/assets" | jq -er --arg name "$stage" --arg digest "sha256:$sha" '
-    .[] | select(.name==$name and .state=="uploaded" and .digest==$digest) | .id')
+upload_verified() {
+    local file=$1
+    # A retry may find a completed upload. Never overwrite a different digest.
+    if ! jq -e --arg file "$file" 'any(.assets[]; .name==$file)' <<<"$release" >/dev/null; then
+        ln "$work/$name" "$work/$file" || return 1
+        gh release upload "$tag" "$work/$file" >&2 || return 1
+    fi
+    gh api "repos/$GH_REPO/releases/$release_id/assets" --paginate |
+        jq -ser --arg name "$file" --arg digest "sha256:$sha" '
+            add[] | select(.name==$name and .state=="uploaded" and .digest==$digest) | .id'
+}
+# The asset name determines the filename saved by the browser. Keep the
+# commit-specific download alongside the rolling URL for the same signed APK.
+versioned="Fluvi-Human-${source_sha:0:12}.apk"
+stage="Fluvi-Human-$source_sha.apk"
+upload_verified "$versioned" >/dev/null
+new=$(upload_verified "$stage")
 rename_asset() {
     gh api -X PATCH "$assets/$1" -f name="$2" --silent
 }
 if [[ -n "$old" ]]; then rename_asset "$old" "previous-$old.apk"; fi
-# Keep the permanent download path while showing the source in the Releases UI.
-label="Fluvi-Human-${source_sha:0:12}.apk"
-if ! gh api -X PATCH "$assets/$new" -f name="$name" -f label="$label" --silent; then
+if ! rename_asset "$new" "$name"; then
     if [[ -n "$old" ]]; then rename_asset "$old" "$name"; fi
     exit 1
 fi
-gh api "$assets/$new" | jq -e --arg name "$name" --arg label "$label" --arg digest "sha256:$sha" '
-    .name==$name and .label==$label and .digest==$digest' >/dev/null
-echo "Verified $name from $source_sha, SHA-256 $sha"
+gh api "$assets/$new" | jq -e --arg name "$name" --arg digest "sha256:$sha" '
+    .name==$name and .digest==$digest' >/dev/null
+url="https://github.com/$GH_REPO/releases/download/$tag/$versioned"
+echo "Verified $versioned and $name from $source_sha, SHA-256 $sha"
+echo "$url"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '[%s](%s)  \nSHA-256 `%s`\n' "$versioned" "$url" "$sha" >>"$GITHUB_STEP_SUMMARY"
+fi
