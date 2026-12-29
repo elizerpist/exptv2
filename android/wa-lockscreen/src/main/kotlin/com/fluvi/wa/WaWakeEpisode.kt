@@ -10,6 +10,7 @@ internal data class WaSystemState(
     val displayState: Int = Display.STATE_UNKNOWN,
     val interactive: Boolean? = null,
     val locked: Boolean? = null,
+    val deviceLocked: Boolean? = null,
 ) {
     val ready: Boolean
         get() = displayState == Display.STATE_ON && interactive == true && locked == true
@@ -36,14 +37,20 @@ internal class WaSystemReader(context: Context) {
     private val power = context.getSystemService(PowerManager::class.java)
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
 
-    fun read(complete: Boolean = false, includeAmbient: Boolean = false): WaSystemState {
+    fun read(
+        complete: Boolean = false, includeAmbient: Boolean = false, observeDeviceLock: Boolean = false,
+    ): WaSystemState {
         val display = seen { displays.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: WaSystemState.DISPLAY_MISSING }
             ?: Display.STATE_UNKNOWN
         val ambient = includeAmbient && (display == Display.STATE_DOZE || display == Display.STATE_DOZE_SUSPEND)
         if (!complete && !ambient && display != Display.STATE_ON) return WaSystemState(display)
         val interactive = seen { power.isInteractive }
         if (!complete && !ambient && interactive != true) return WaSystemState(display, interactive)
-        return WaSystemState(display, interactive, seen { keyguard.isKeyguardLocked })
+        val locked = seen { keyguard.isKeyguardLocked }
+        val deviceLocked = if (observeDeviceLock && display == Display.STATE_ON && interactive == true && locked == true) {
+            seen { keyguard.isDeviceLocked }
+        } else null
+        return WaSystemState(display, interactive, locked, deviceLocked)
     }
 
     private inline fun <T> seen(read: () -> T): T? = try {
@@ -65,6 +72,7 @@ internal class WaWakeEpisode {
         private set
     private var observedBoundary = false
     private var screenOn = false
+    private var securedOwner: WaAttachment? = null
 
     fun connect() {
         close(WaBarrier.BOOTSTRAP)
@@ -75,6 +83,7 @@ internal class WaWakeEpisode {
     }
 
     fun close(next: WaBarrier, observed: Boolean = false, newSleepSignal: Boolean = false) {
+        securedOwner = null
         if (barrier != next || newSleepSignal) {
             observedBoundary = false
             screenOn = false
@@ -101,6 +110,16 @@ internal class WaWakeEpisode {
     }
 
     fun owns(episode: Long): Boolean = barrier == WaBarrier.OPEN && id == episode
+
+    fun terminal(state: WaSystemState, owner: WaAttachment?): WaHideReason? {
+        state.terminal?.let { return it }
+        if (owner != securedOwner) securedOwner = null
+        if (owner == null || !owns(owner.episode) || !state.ready) return null
+        // Authentication can release the user lock before keyguard stops showing.
+        // A swipe-only or already trusted screen can start unlocked, so require an edge.
+        if (state.deviceLocked == true) securedOwner = owner
+        return if (state.deviceLocked == false && securedOwner == owner) WaHideReason.UNLOCKED else null
+    }
 
     fun attached(episode: Long) {
         if (owns(episode)) entranceAdmitted = true

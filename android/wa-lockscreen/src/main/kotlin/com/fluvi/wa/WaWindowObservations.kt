@@ -3,7 +3,7 @@ package com.fluvi.wa
 import android.view.Display
 
 internal enum class WaScanDisposition { IN_FLIGHT, APPLIED, CANCELED, STALE, GATE_DENIED }
-internal enum class WaWithdrawalCause { APP_WINDOW_PRESENT, PUBLIC_NEGATIVE, USER_PRESENT }
+internal enum class WaWithdrawalCause { APP_WINDOW_PRESENT, PUBLIC_NEGATIVE, USER_PRESENT, DEVICE_UNLOCKED }
 
 internal data class WaWindowObservation(
     val scan: Long,

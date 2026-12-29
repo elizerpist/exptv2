@@ -15,10 +15,16 @@ class WaWindowObservationsTest {
                       store: (WaUnlockRecord) -> Unit = {}): WaUnlockDraft {
         val reason = when (cause) {
             WaWithdrawalCause.APP_WINDOW_PRESENT -> WaHideReason.RESTRICTED
-            WaWithdrawalCause.PUBLIC_NEGATIVE -> WaHideReason.UNLOCKED
+            WaWithdrawalCause.PUBLIC_NEGATIVE, WaWithdrawalCause.DEVICE_UNLOCKED -> WaHideReason.UNLOCKED
             WaWithdrawalCause.USER_PRESENT -> WaHideReason.USER_PRESENT
         }
-        val gate = if (reason == WaHideReason.UNLOCKED) read(tick - 2, tick - 1, false) else null
+        val gate = when (cause) {
+            WaWithdrawalCause.PUBLIC_NEGATIVE -> read(tick - 2, tick - 1, false)
+            WaWithdrawalCause.DEVICE_UNLOCKED -> WaGateRead(
+                at(tick - 2), at(tick - 1), WaSystemState(Display.STATE_ON, true, locked = true, deviceLocked = false),
+            )
+            else -> null
+        }
         val trigger = WaUnlockTrigger(owner, reason, WaSource.ACCESSIBILITY, 32, 2, 3, at(tick), gate, cause)
         return WaUnlockDraft(store).apply {
             record = WaUnlockRecord(product, trigger, 0, WaPresenter.SURFACE_CHILD, null, 56, WaOrbStyle.FLUVI_MASK,
@@ -28,6 +34,15 @@ class WaWindowObservationsTest {
     }
 
     private fun tracking() = WaUnlockTracking().apply { connect(owner.service); attached(owner, 0) }
+
+    @Test fun deviceReleaseDoesNotWaitForAnAppWindowConfirmation() {
+        val t = tracking()
+        val early = draft(WaWithdrawalCause.DEVICE_UNLOCKED, 100)
+        t.withdrew(early)
+        assertFalse(t.awaiting(owner.service))
+        assertTrue(WaUnlockHead().accept(early.record!!))
+        assertTrue(verifyWaUnlockText(early.record!!.text()).contains("winner=DEVICE_UNLOCKED"))
+    }
 
     @Test fun restrictedRecordNeedsAnIndependentFreshPublicConfirmationAndRetainsTheOwnedChild() {
         val t = tracking()

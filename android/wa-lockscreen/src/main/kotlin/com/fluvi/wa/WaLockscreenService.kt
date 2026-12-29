@@ -244,17 +244,18 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         source: WaSource, received: Long = WaLockscreenCapture.callbackTime(), type: Int = 0, eventTime: Long = 0,
     ): Boolean {
         if (!connected) return false
-        val tracked = tracking.history(orbOwner())
+        val owner = orbOwner()
+        val tracked = tracking.history(owner)
         val observeRead = received != 0L || tracked != null || tracking.awaiting(session)
         val readUp = if (observeRead) SystemClock.uptimeMillis() else 0L
         val readBegin = if (observeRead) SystemClock.elapsedRealtimeNanos() else 0L
         val ambientEnabled = permanentOrbRequested()
-        lastState = platform.read(includeAmbient = ambientEnabled)
+        lastState = platform.read(includeAmbient = ambientEnabled, observeDeviceLock = owner != null)
         if (!lastState.isDozing && ambient?.hasWindow == true) {
             if (lastState.displayState == Display.STATE_ON || lastState.locked == false) fenceAmbient("AWAKE")
             else ambient?.revoke("DISPLAY")
         }
-        val negative = lastState.terminal
+        val negative = episode.terminal(lastState, owner)
         val recording = WaLockscreenCapture.captureId() != null
         val readEnd = if (observeRead && (tracked != null || recording || negative == WaHideReason.UNLOCKED)) {
             SystemClock.elapsedRealtimeNanos()
@@ -271,8 +272,10 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         }
         if (tracked != null && gate != null) tracked.previousRead = gate
         if (negative != null) {
-            terminalSignal(source, negative, received, observed = true, type = type, eventTime = eventTime,
-                read = gate)
+            // A device unlock alone is not a keyguard exit. Keep the barrier closed
+            // against stale MAIN results until keyguard actually exits or we sleep.
+            terminalSignal(source, negative, received, observed = lastState.terminal != null,
+                type = type, eventTime = eventTime, read = gate)
             if (lastState.locked == false) fenceAmbient("UNLOCKED")
             if (lastState.displayState == Display.STATE_ON) ambientSleepRecorded = false
             if (lastState.isDozing || source == WaSource.DISPLAY || ambient?.hasWindow == true) {
@@ -432,7 +435,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         }
         episode.close(barrier, observed, newSleepSignal = reason == WaHideReason.SCREEN_OFF)
         withdraw(reason, source, received, type, eventTime, terminal = true,
-            state = lastState.takeIf { observed }, read = read)
+            state = read?.state ?: lastState.takeIf { observed }, read = read)
         tracking.invalidate(session)
         powerMenuSource?.recycle()
         powerMenuSource = null

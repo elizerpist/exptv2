@@ -4,6 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const native = 'android/app/src/main/kotlin/com/fluvi/app';
+  const wa = 'android/wa-lockscreen/src/main/kotlin/com/fluvi/wa';
+
+  test(
+    'the attached ORB checks device unlock before accessibility filters',
+    () {
+      final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
+      final wake = File('$wa/WaWakeEpisode.kt').readAsStringSync();
+      final ingress = service.split('override fun onAccessibilityEvent').last;
+      expect(
+        ingress.indexOf('checkState(WaSource.ACCESSIBILITY'),
+        inInclusiveRange(0, ingress.indexOf('ownsOrbEvent(') - 1),
+      );
+      final gate = service
+          .split('private fun checkState(')
+          .last
+          .split('private fun offerScan(')
+          .first;
+      expect(gate, contains('observeDeviceLock = owner != null'));
+      expect(gate, contains('episode.terminal(lastState, owner)'));
+      expect(wake, contains('keyguard.isDeviceLocked'));
+      for (final file in Directory(wa).listSync().whereType<File>()) {
+        if (file.path.endsWith('.kt') &&
+            !file.path.endsWith('/WaWakeEpisode.kt')) {
+          expect(file.readAsStringSync(), isNot(contains('.isDeviceLocked')));
+        }
+      }
+    },
+  );
 
   test(
     'the Fluvi AppWidget delivers content with no overlay or old presenter',

@@ -34,6 +34,20 @@ class WaLastUnlockTest {
         assertTrue(head.accept(b.copy(retry = WaRemoval(stamp(25000), stamp(26000), true, null))))
     }
 
+    @Test fun receiptDistinguishesUserLockReleaseFromKeyguardExit() {
+        val row = record(1, 13000)
+        val state = WaSystemState(android.view.Display.STATE_ON, interactive = true, locked = true, deviceLocked = false)
+        val trigger = WaUnlockTrigger(
+            row.trigger.owner, WaHideReason.UNLOCKED, WaSource.ACCESSIBILITY,
+            2048, 11, 12, stamp(13000), WaGateRead(stamp(12000), stamp(12900), state),
+        )
+        val text = row.copy(trigger = trigger).text()
+        assertTrue(text.contains("winner=DEVICE_UNLOCKED"))
+        assertTrue(text.contains("interactive=true locked=true"))
+        assertTrue(text.contains("physicalLastOrbPixel=UNOBSERVED"))
+        assertTrue(row.text().contains("winner=PUBLIC_NEGATIVE"))
+    }
+
     @Test fun digestCoversBoundedUtf8BodyAndMissingEndpointsStayExplicit() {
         val a = record(1, 13000)
         val text = a.copy(product = a.product.copy(model = "Unexpected\n" + "ő".repeat(9000))).text()

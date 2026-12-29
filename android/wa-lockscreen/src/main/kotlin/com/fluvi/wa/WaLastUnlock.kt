@@ -27,8 +27,12 @@ class WaUnlockTrigger internal constructor(
     internal val callbackUptimeMs: Long,
     internal val decision: WaTime,
     internal val read: WaGateRead?,
-    internal val cause: WaWithdrawalCause = if (reason == WaHideReason.USER_PRESENT)
-        WaWithdrawalCause.USER_PRESENT else WaWithdrawalCause.PUBLIC_NEGATIVE,
+    internal val cause: WaWithdrawalCause = when {
+        reason == WaHideReason.USER_PRESENT -> WaWithdrawalCause.USER_PRESENT
+        reason == WaHideReason.UNLOCKED && read?.state?.deviceLocked == false && read.state.locked == true ->
+            WaWithdrawalCause.DEVICE_UNLOCKED
+        else -> WaWithdrawalCause.PUBLIC_NEGATIVE
+    },
 )
 
 internal data class WaGateRead(val begin: WaTime, val end: WaTime, val state: WaSystemState)
