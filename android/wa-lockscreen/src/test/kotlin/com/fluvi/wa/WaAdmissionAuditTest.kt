@@ -12,7 +12,7 @@ import org.mockito.Mockito.*
 class WaAdmissionAuditTest {
     private val credential = "element:BouncerContent"
     private val quick = "com.android.systemui:id/quick_settings_panel"
-    private class Tree {
+    internal class Tree {
         val service = mock(AccessibilityService::class.java)
         var cutAfter = -1
         var veto = -1
@@ -75,6 +75,40 @@ class WaAdmissionAuditTest {
         }
     }
 
+    @Test fun missingChildAtAnyPositionCannotAuthorizeEvenWithoutCapture() = runBlocking<Unit> {
+        val tree = Tree()
+        val unexpected = mutableListOf<String>()
+        for (mode in listOf("ordinary", "stock", "active", "cut")) {
+            for (position in 1..68) {
+                tree.missing = position
+                val result = tree.inspect(mode)
+                assertTrue(position in tree.read)
+                if (result != WaSceneReading.UNKNOWN) unexpected += "$mode/$position=$result"
+            }
+            tree.missing = -1
+            assertEquals(WaSceneReading.MAIN, tree.inspect(mode))
+            assertEquals((1..68).toList(), tree.read)
+        }
+        assertTrue("${unexpected.size} unexpected results, first ${unexpected.take(4)}", unexpected.isEmpty())
+    }
+
+    @Test fun incompleteBranchStillAllowsALaterVetoToWin() = runBlocking<Unit> {
+        val tree = Tree()
+        for (mode in listOf("ordinary", "stock", "active", "cut")) {
+            for (marker in listOf(credential, quick)) {
+                tree.token = marker
+                tree.missing = 1
+                // Sibling in the same root, then a different root.
+                for (id in listOf(2, 67)) {
+                    tree.veto = id
+                    assertEquals(WaSceneReading.NODE_RESTRICTION, tree.inspect(mode))
+                    assertEquals(id, tree.read.last())
+                    assertFalse(3 in tree.read || 4 in tree.read)
+                }
+            }
+        }
+    }
+
     @Test fun invalidatedAfterEveryPosition() = runBlocking<Unit> {
         val f = Tree()
         for (mode in listOf("ordinary","stock","active","cut")) {
@@ -116,10 +150,6 @@ class WaAdmissionAuditTest {
                 f.veto=-1
                 assertEquals(WaSceneReading.APP_WINDOW_PRESENT,f.inspect(mode,true))
                 assertTrue(f.read.isEmpty() && f.inspected.isEmpty())
-                f.missing=68
-                val result=f.inspect(mode)
-                assertEquals(if (mode=="active") WaSceneReading.UNKNOWN else WaSceneReading.MAIN,result)
-                f.missing=-1
             }
             // Only ordinary reads can carry a non-null power hint in the service.
             assertEquals(WaSceneReading.NODE_RESTRICTION, f.inspect("ordinary", power=f.nodes[1][12]))

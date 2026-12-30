@@ -3,21 +3,26 @@ package com.fluvi.wa
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import org.junit.Assert.*
 import org.junit.Test
-import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.*
 
 class WaScanCoordinatorTest {
     private class MainQueue : CoroutineDispatcher() {
-        private val tasks = ArrayDeque<Runnable>()
-        override fun dispatch(context: CoroutineContext, block: Runnable) { tasks.addLast(block) }
-        fun step() = tasks.removeFirst().run()
+        private val tasks = LinkedBlockingQueue<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) { tasks.add(block) }
+        fun step() = tasks.remove().run()
+        fun awaitReattach() = checkNotNull(tasks.poll(2, TimeUnit.SECONDS)).run()
         fun drain() {
             repeat(20) {
                 if (tasks.isEmpty()) return
@@ -36,6 +41,8 @@ class WaScanCoordinatorTest {
         override var hasAmbient = false
         var owner: WaAttachment? = null
         var reading = WaSceneReading.MAIN
+        var reader: WaSceneReader? = null
+        var cacheCleared = false
         var copies = 0
         var onRead: () -> Unit = {}
         var onHide: () -> Unit = {}
@@ -44,12 +51,15 @@ class WaScanCoordinatorTest {
         val calls = mutableListOf<String>()
         val scans: WaScanCoordinator = WaScanCoordinator(
             this, episode, tracking, CoroutineScope(main),
-            WaWakeRefresh({ post = it }, { post = null }) { _, _, _ -> offer() },
-        ) { _, current ->
+            WaWakeRefresh({ post = it }, { post = null }) { _, _, target ->
+                post = null
+                offer(target)
+            },
+        ) { request, current ->
             check(current())
             job = currentCoroutineContext()[Job]
             onRead()
-            WaScanResult(reading, 1, 2, false)
+            reader?.read(request, current) ?: WaScanResult(reading, 1, 2, cacheCleared)
         }
 
         init {
@@ -58,7 +68,9 @@ class WaScanCoordinatorTest {
             check(episode.admit(lastState))
         }
 
-        fun offer() { scans.offerScan(WaSource.ACCESSIBILITY) }
+        fun offer(target: WaWakeTarget = WaWakeTarget.NONE) {
+            scans.offerScan(WaSource.ACCESSIBILITY, target = target)
+        }
         override fun orbOwner() = owner
         override fun hasOrbAttachment() = owner != null
         override fun copyPowerNode(): AccessibilityNodeInfo? {
@@ -83,7 +95,8 @@ class WaScanCoordinatorTest {
     }
 
     private fun replay(test: Harness.() -> Unit) {
-        mockStatic(SystemClock::class.java).use {
+        mockStatic(SystemClock::class.java).use { clock ->
+            clock.`when`<Long> { SystemClock.uptimeMillis() }.thenReturn(200L)
             mockStatic(Log::class.java).use {
                 val h = Harness()
                 h.test()
@@ -91,6 +104,116 @@ class WaScanCoordinatorTest {
                 assertFalse(h.scans.isActive)
             }
         }
+    }
+
+    private fun subtree(): WaWakeTarget {
+        val event = mock(AccessibilityEvent::class.java)
+        `when`(event.eventType).thenReturn(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        `when`(event.contentChangeTypes).thenReturn(AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)
+        `when`(event.windowId).thenReturn(11)
+        `when`(event.packageName).thenReturn("com.android.systemui")
+        `when`(event.displayId).thenReturn(Display.DEFAULT_DISPLAY)
+        return WaWakeTarget.from(event, 37, opening = false)
+    }
+
+    private fun replacement(expected: WaLockscreenScene, marker: String? = null, missing: Boolean = false) = replay {
+        val first = WaAdmissionAuditTest.Tree()
+        val second = WaAdmissionAuditTest.Tree()
+        if (marker != null) {
+            second.veto = 68
+            second.token = marker
+        }
+        if (missing) second.missing = 68
+        `when`(first.service.windows).thenReturn(first.windows, second.windows)
+        reader = WaSceneReader(first.service, Dispatchers.Unconfined)
+        val target = subtree()
+        val before = lastState
+        val id = episode.id
+        assertEquals(first.windows.map { it.id }, second.windows.map { it.id })
+        offer()
+        main.step()
+        assertEquals(WaLockscreenScene.MAIN, scans.scene)
+        assertEquals(listOf("SCAN_APPLY"), calls)
+        assertFalse(scans.join(target.subtreeWindow, 102))
+        scans.contentChanged(155, 102, target)
+        checkNotNull(post).run()
+        main.drain()
+        assertEquals(before, lastState)
+        assertEquals(id, episode.id)
+        assertEquals((1..68).toList(), first.read)
+        assertEquals(first.read, second.read)
+        verify(first.service, times(2)).windows
+        val allowed = expected == WaLockscreenScene.MAIN
+        assertEquals(if (allowed) 1 else 0, calls.count { it.startsWith("show:") })
+        assertEquals(expected, scans.scene)
+        assertEquals(allowed, episode.entranceAdmitted)
+        assertEquals(allowed, "ADD_RECHECK" in calls)
+        val hides = calls.filter { it.startsWith("hide:") }
+        assertEquals(if (allowed) emptyList() else listOf("hide:$expected"), hides)
+    }
+
+    @Test fun completeReplacementShowsExactlyOnce() = replacement(WaLockscreenScene.MAIN)
+
+    @Test fun latePinVetoesFirstAdd() =
+        replacement(WaLockscreenScene.RESTRICTED, "element:BouncerContent")
+
+    @Test fun lateShadeVetoesFirstAdd() =
+        replacement(WaLockscreenScene.RESTRICTED, "com.android.systemui:id/quick_settings_panel")
+
+    @Test fun missingLastChildCannotAuthorizeFirstAdd() =
+        replacement(WaLockscreenScene.UNKNOWN, "element:BouncerContent", missing = true)
+
+    @Test fun missingChildOnLiveOwnerWithdrawsImmediatelyWithoutRetry() = replay {
+        val tree = WaAdmissionAuditTest.Tree()
+        `when`(tree.service.windows).thenReturn(tree.windows)
+        reader = WaSceneReader(tree.service, Dispatchers.Unconfined)
+        offer()
+        main.drain()
+        assertTrue(episode.entranceAdmitted)
+        owner = WaAttachment(session, episode.id, 9, 36, 112)
+        tracking.attached(owner!!, Display.DEFAULT_DISPLAY)
+        calls.clear()
+        tree.missing = 68
+        offer()
+        main.drain()
+        assertEquals(listOf("SCAN_APPLY", "hide:UNKNOWN"), calls)
+        assertEquals(WaLockscreenScene.UNKNOWN, scans.scene)
+        assertNull(post)
+
+        // Simulate detach and a later independent notification in the same episode.
+        owner = null
+        tree.missing = -1
+        calls.clear()
+        offer()
+        main.step()
+        assertEquals(listOf("SCAN_APPLY"), calls)
+        main.awaitReattach()
+        assertEquals(listOf("SCAN_APPLY", "ADD_RECHECK", "show:1:false"), calls)
+    }
+
+    @Test fun joinedIncompleteReadClearsPriorMainBeforeOneRefreshThenRecoversOnNewEvent() = replay {
+        offer()
+        main.step()
+        assertEquals(WaLockscreenScene.MAIN, scans.scene)
+        val target = subtree()
+        scans.contentChanged(155, 102, target)
+        checkNotNull(post).run()
+        assertTrue(scans.join(target.subtreeWindow, 199))
+        reading = WaSceneReading.UNKNOWN
+        cacheCleared = true
+        main.drain()
+        assertEquals(WaLockscreenScene.UNKNOWN, scans.scene)
+        assertFalse(episode.entranceAdmitted)
+        checkNotNull(post).run()
+        assertFalse(scans.join(target.subtreeWindow, 199))
+        main.drain()
+        assertNull(post)
+        assertFalse(episode.entranceAdmitted)
+        assertEquals(listOf("SCAN_APPLY", "SCAN_APPLY", "SCAN_APPLY", "hide:UNKNOWN"), calls)
+        reading = WaSceneReading.MAIN
+        offer()
+        main.drain()
+        assertEquals(listOf("show:1:true"), calls.filter { it.startsWith("show:") })
     }
 
     @Test fun replacementDuringFirstYieldAllowsOnlyTheSuccessorToAdd() = replay {

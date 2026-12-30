@@ -159,6 +159,8 @@ internal class WaScanCoordinator(
                     return@launch
                 }
                 if (initial?.retryNeeded(result.cacheCleared, result.reading) == true) {
+                    // A previous MAIN cannot authorize entrance while the new read is pending.
+                    scene = WaLockscreenScene.UNKNOWN
                     finish(WaScanDisposition.STALE)
                     // One ordinary (non-sharing) refresh for the delayed notification.
                     wakeRefresh.offer(received, eventTime)

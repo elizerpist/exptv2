@@ -202,6 +202,53 @@ class WaSceneInspectionTest {
         verify(system).recycle()
     }
 
+    @Test fun missingRootInEitherOrderStopsGrant() = runBlocking {
+        for (missingFirst in listOf(true, false)) {
+            val tree = WaAdmissionAuditTest.Tree()
+            val missing = if (missingFirst) 0 else 1
+            `when`(tree.windows[missing].root).thenReturn(null)
+            assertEquals(WaSceneReading.UNKNOWN, tree.inspect("ordinary"))
+            verify(tree.roots[1 - missing]).recycle()
+            tree.windows.forEach { verify(it).recycle() }
+        }
+    }
+
+    @Test fun missingFirstRootStillChecksTheOtherWindowForRestrictions() = runBlocking {
+        val tree = WaAdmissionAuditTest.Tree()
+        `when`(tree.windows.first().root).thenReturn(null)
+        tree.veto = 68
+        tree.token = "element:BouncerContent"
+        assertEquals(WaSceneReading.NODE_RESTRICTION, tree.inspect("ordinary"))
+    }
+
+    @Test fun supersededFinalNullRootStillCancelsAndReleasesAllWindows() = runBlocking {
+        val tree = WaAdmissionAuditTest.Tree()
+        var current = true
+        `when`(tree.windows.last().root).thenAnswer {
+            current = false
+            null
+        }
+        val result = runCatching { WaLockscreenScene.inspect(tree.windows, null, isCurrent = { current }) }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        tree.windows.forEach { verify(it).recycle() }
+        tree.nodes.first().forEach { verify(it).recycle() }
+    }
+
+    @Test fun unidentifiableRootCannotBeClearedByAnotherSystemUiWindow() = runBlocking {
+        val tree = WaAdmissionAuditTest.Tree()
+        `when`(tree.roots.last().packageName).thenReturn(null, "")
+        assertEquals(WaSceneReading.UNKNOWN, tree.inspect("ordinary"))
+        assertEquals(WaSceneReading.UNKNOWN, tree.inspect("stock"))
+    }
+
+    @Test fun ignoredOverlayDoesNotCountAsAMissingRoot() = runBlocking {
+        val tree = WaAdmissionAuditTest.Tree()
+        val overlay = window(AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY)
+        assertEquals(WaSceneReading.MAIN, WaLockscreenScene.inspect(tree.windows + overlay, null))
+        verify(overlay, never()).root
+        verify(overlay).recycle()
+    }
+
     @Test fun missingListIsUnknownAndAnEmptyObservedListHasACompletedNegative() = runBlocking {
         val metadata = mutableListOf<Boolean>()
         assertEquals(WaSceneReading.UNKNOWN, WaLockscreenScene.inspect(null, null, metadata::add))

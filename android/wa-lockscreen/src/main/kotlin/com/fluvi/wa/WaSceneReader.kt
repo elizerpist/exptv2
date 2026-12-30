@@ -105,6 +105,8 @@ internal enum class WaSceneReading(val scene: WaLockscreenScene) {
 internal enum class WaLockscreenScene {
     UNKNOWN, RESTRICTED, MAIN;
 
+    private enum class TreeResult { CLEAR, INCOMPLETE, RESTRICTED }
+
     companion object {
         val systemUiPackages = setOf(
             "com.android.systemui", "miui.systemui.plugin", "com.sec.android.app.launcher",
@@ -140,6 +142,8 @@ internal enum class WaLockscreenScene {
         ): WaSceneReading {
             if (windows == null) return WaSceneReading.UNKNOWN
             var systemUiSeen = false
+            // Missing evidence rules out MAIN, but later windows can still veto.
+            var complete = true
             try {
                 for (window in windows) {
                     coroutineContext.ensureScanActive(isCurrent)
@@ -163,10 +167,14 @@ internal enum class WaLockscreenScene {
                         root?.recycle()
                         return WaSceneReading.UNKNOWN
                     }
-                    if (root == null) continue
+                    if (root == null) {
+                        complete = false
+                        continue
+                    }
                     try {
                         coroutineContext.ensureScanActive(isCurrent)
                         val pkg = root.packageName?.toString()
+                        if (pkg.isNullOrBlank()) complete = false
                         // The active window can change during the Binder call. A different
                         // window or package must never supply a positive for this scan.
                         if (useActive) {
@@ -181,7 +189,11 @@ internal enum class WaLockscreenScene {
                                 pkg == "com.samsung.android.app.notes")) return WaSceneReading.NODE_RESTRICTION
                         if (pkg in systemUiPackages) {
                             systemUiSeen = true
-                            if (restricted(root, powerNode, sample, isCurrent)) return WaSceneReading.NODE_RESTRICTION
+                            when (inspectTree(root, powerNode, sample, isCurrent)) {
+                                TreeResult.RESTRICTED -> return WaSceneReading.NODE_RESTRICTION
+                                TreeResult.INCOMPLETE -> complete = false
+                                TreeResult.CLEAR -> Unit
+                            }
                         }
                     } finally {
                         root.recycle()
@@ -197,16 +209,17 @@ internal enum class WaLockscreenScene {
             } finally {
                 windows.forEach { it.recycle() }
             }
-            return if (systemUiSeen) WaSceneReading.MAIN else WaSceneReading.UNKNOWN
+            return if (complete && systemUiSeen) WaSceneReading.MAIN else WaSceneReading.UNKNOWN
         }
 
         @Suppress("DEPRECATION")
-        private suspend fun restricted(
+        private suspend fun inspectTree(
             root: AccessibilityNodeInfo, powerNode: AccessibilityNodeInfo?, sample: WaWakeSample?,
             isCurrent: () -> Boolean,
-        ): Boolean {
+        ): TreeResult {
             val pending = ArrayDeque<AccessibilityNodeInfo>()
             val context = coroutineContext
+            var result = TreeResult.CLEAR
 
             // inspect owns the root. The queue holds only nodes with children.
             fun release(node: AccessibilityNodeInfo) {
@@ -232,17 +245,18 @@ internal enum class WaLockscreenScene {
             }
 
             try {
-                if (vetoOrEnqueue(root)) return true
+                if (vetoOrEnqueue(root)) return TreeResult.RESTRICTED
                 while (pending.isNotEmpty()) {
                     val parent = pending.first()
                     repeat(parent.childCount) { index ->
                         context.ensureScanActive(isCurrent)
                         val child = if (sample == null) parent.getChild(index) else sample.child { parent.getChild(index) }
-                        if (child != null && vetoOrEnqueue(child)) return true
+                        if (child == null) result = TreeResult.INCOMPLETE
+                        else if (vetoOrEnqueue(child)) return TreeResult.RESTRICTED
                     }
                     release(pending.removeFirst())
                 }
-                return false
+                return result
             } finally {
                 pending.forEach(::release)
             }
