@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fluvi · Fejlécanimációk és színskálák</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1b203d;
+      --muted: #59617b;
+      --line: #e2e4ef;
+      --paper: #fff;
+      --accent: #6244c2;
+      --wash: #eee8ff;
+      font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+      color: var(--ink);
+      background: #f6f7fb;
+    }
+
+    * { box-sizing: border-box; }
+    body, h1, h2, h3, p, figure, fieldset { margin: 0; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; text-underline-offset: .24em; }
+    a:hover { color: var(--accent); }
+    :focus-visible { outline: 3px solid #7354d9; outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .wrap { width: min(1184px, calc(100% - 64px)); margin: auto; }
+    .topbar { background: var(--paper); border-bottom: 1px solid var(--line); }
+    .topbar .wrap, .heading, .subheading, .caption, .range-heading, .endpoints, .status {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px 20px;
+    }
+    .topbar .wrap { min-height: 66px; flex-wrap: wrap; }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 24px; font-weight: 780; letter-spacing: -.05em; text-decoration: none; }
+    .brand-mark { width: 23px; height: 25px; }
+    nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; }
+    nav a, .text-link { font-size: .88rem; font-weight: 650; color: var(--muted); text-decoration: none; }
+    nav a:last-child { background: var(--wash); color: #5030a9; border-radius: 9px; padding: 8px 13px; }
+    main { padding: 40px 0 64px; }
+    h1 { font-size: clamp(2.15rem, 5vw, 3.65rem); line-height: 1.04; letter-spacing: -.063em; font-weight: 760; }
+    h2 { font-size: clamp(1.58rem, 3vw, 2.45rem); line-height: 1.1; letter-spacing: -.048em; font-weight: 740; }
+    h3 { font-size: 1rem; line-height: 1.2; }
+    .intro { margin-bottom: 24px; align-items: end; }
+    .intro p, .heading p { color: var(--muted); margin-top: 7px; }
+    .jump, .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #262347;
+      color: white;
+      text-decoration: none;
+      border: 1px solid transparent;
+      min-height: 42px;
+      padding: 8px 15px;
+      border-radius: 10px;
+      font-size: .86rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .jump:hover, .button:hover { background: #44347a; color: white; }
+    section { scroll-margin-top: 24px; }
+    .reference {
+      background: linear-gradient(110deg, #eef5f1, #edf0fc 51%, #f1eafb);
+      border: 1px solid #e1e4f0;
+      border-radius: 22px;
+      padding: 21px 24px 24px;
+    }
+    .phone-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(14px, 3.5vw, 54px); max-width: 930px; margin: auto; }
+    .phone-row figure { min-width: 0; scroll-snap-align: start; }
+    .caption { margin: 0 0 10px; }
+    .caption b { font-size: .95rem; }
+    .caption span { font-size: .74rem; color: #4e5774; }
+    .phone {
+      aspect-ratio: 402 / 874;
+      position: relative;
+      overflow: hidden;
+      border-radius: 8.7% / 4%;
+      background: white;
+      box-shadow: 0 12px 23px #29346024, 0 0 0 1px #ffffff90;
+    }
+    .phone img {
+      display: block;
+      position: absolute;
+      width: 335.8208955%;
+      max-width: none;
+      left: var(--offset);
+      top: -4.3478261%;
+    }
+    .reference-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px; margin-top: 21px; }
+    .reference-footer a:hover, .text-link:hover { text-decoration: underline; }
+    .section-heading { align-items: end; margin-bottom: 16px; }
+
+    .lab-shell { display: grid; grid-template-columns: minmax(0, 1.33fr) minmax(385px, 1fr); gap: 20px; margin-top: 40px; scroll-margin-top: 16px; }
+    .combo-group { margin: 0 0 30px; }
+    .combo-group h2 { font-size: clamp(1.6rem, 3vw, 2.12rem); }
+    .combo-group .hint { margin: 6px 0 13px; }
+    .combo-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+    .ribbon-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .combo-group h3 { margin: 15px 0 8px; scroll-margin-top:16px; }
+    .combo-card { position: relative; display: grid; grid-template-columns: 1fr; overflow: hidden; padding: 4px; background: white; border-radius: 15px; color: var(--ink); text-align: left; border: 1px solid var(--line); }
+    .combo-card:hover { border-color: #9c87de; }
+    .combo-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .combo-thumb { position: relative; display: block; overflow: hidden; aspect-ratio: 3; border-radius: 11px; }
+    .combo-thumb img, .line-layer { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .combo-caption { display: flex; padding: 6px 8px 3px; align-items: center; gap: 9px; }
+    .combo-caption b { font-size: .92rem; letter-spacing: -.025em; }
+    .combo-caption small { font-size: .72rem; color: var(--muted); }
+    .combo-caption::after { margin-left:auto; content:""; width: 13px; height: 13px; flex-shrink: 0; border-radius: 50%; border: 1px solid #d6d7e5; }
+    .combo-card[aria-pressed="true"] .combo-caption::after { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px white; }
+    .combo-group .toggle { flex-shrink: 0; font-weight: 600; }
+    .palette-panel, .lab-controls { border: 1px solid var(--line); background: white; border-radius: 17px; }
+    .palette-panel { padding: clamp(12px, 2vw, 21px); margin-bottom: 12px; }
+    .palette-panel h3 { margin-bottom: 5px; }
+    .hint { color: var(--muted); font-size: .79rem; }
+    .panel-heading { margin-bottom: 11px; }
+    .palette-nav { gap: 5px 15px; margin: -5px 0 12px; }
+    .palette-nav a:last-child { padding: 0; background: none; color: var(--muted); }
+    .palette-group-title { margin: 15px 0 6px; font-size: .82rem; color: var(--muted); font-weight: 680; }
+    .palette-list { display: grid; gap: 3px; }
+    #budget { scroll-margin-top:16px; container-type:inline-size; }
+    .budget-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+    .budget-heading h3 { margin:0; }
+    .budget-tabs { display:flex; flex-wrap:wrap; gap:3px; background:#efedf7; padding:3px; border-radius:10px; }
+    .budget-tabs button { border:0; border-radius:7px; background:none; padding:6px 10px; color:var(--muted); font-weight:650; font-size:.8rem; scroll-margin-top:78px; }
+    .budget-tabs button[aria-selected="true"] { color:#5030a9; background:white; box-shadow:0 1px 5px #342d5d20; }
+    .gradient-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:7px 0 16px; }
+    .gradient-choice { display:grid; min-width:0; gap:4px; background:white; border:1px solid var(--line); border-radius:9px; color:var(--ink); text-align:left; padding:5px; }
+    .gradient-choice:hover { border-color:#9c87de; }
+    .gradient-choice[aria-pressed="true"] { background:#f3edff; border-color:var(--accent); box-shadow:inset 0 0 0 .5px var(--accent); }
+    .gradient-choice b { font-size:.76rem; line-height:1.35; }
+    .gradient-choice i { height:23px; border-radius:5px; background:var(--gradient); }
+    .gradient-hex { display:flex; justify-content:space-between; gap:2px; color:#4a5269; font:clamp(8px,1.56cqi,11px)/1.2 Consolas,monospace; }
+    .gradient-hex span:nth-child(2), .budget-scales:not(.limited-scales, .image-scales) .slot:nth-child(7) small { color:var(--ink); font-weight:750; }
+    #category-gradients .gradient-choice:last-child { grid-column:1 / -1; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; }
+    #category-gradients .gradient-choice:last-child .gradient-hex { gap:8px; }
+    #compact-gradients .gradient-choice:nth-last-child(-n+2) { grid-column:span 2; }
+    .two-row-gradients { grid-template-columns:repeat(5,minmax(0,1fr)); }
+    .two-row-gradients .gradient-hex { font-size:clamp(8px,1.32cqi,10px); }
+    .new-color { margin-left:6px; border-radius:4px; padding:1px 5px; background:var(--wash); color:#5030a9; font-size:.65rem; }
+    .budget-note { margin:0 0 10px; }
+    .budget-scales .identity { flex-basis:22px; height:15px; border-radius:4px; margin-top:1px; }
+    .budget-scales .palette-row:nth-child(4n+5) { margin-top:5px; }
+    @container (max-width: 590px) {
+      .two-row-gradients { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .two-row-gradients .gradient-hex { font-size:clamp(8px,3cqi,11px); }
+    }
+    @container (max-width: 535px) {
+      .budget-tabs { width:100%; }
+      .budget-tabs button { flex:1 0 auto; padding:6px 4px; font-size:clamp(10px,3.55cqi,13px); }
+      .gradient-grid { gap:4px; }
+      .gradient-choice { padding:4px; }
+      #category-gradients .gradient-choice:not(:last-child) .gradient-hex { flex-direction:column; font-size:.66rem; }
+      .gradient-choice b { font-size:clamp(9px,3.3cqi,12px); }
+      #category-gradients .gradient-choice:last-child .gradient-hex { gap:4px; font-size:clamp(8px,3cqi,11px); }
+      #compact-gradients .gradient-choice { grid-column:span 2; }
+      #compact-gradients .gradient-hex { font-size:clamp(8px,3cqi,11px); }
+    }
+    @container (max-width: 455px) {
+      .budget-tabs { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); }
+      .budget-tabs button { grid-column:span 3; }
+      #budget-12 { grid-column:span 6; }
+      .budget-tabs button:nth-child(n+4) { grid-column:span 6; }
+      .budget-scales .palette-row { grid-template-columns:minmax(0,1fr); gap:5px; }
+      .budget-scales .slots { grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px 3px; }
+      .budget-scales .slot small { font-size:clamp(9px,3.2cqi,11px); }
+    }
+    .palette-row {
+      display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 3.75fr); gap: 6px 12px;
+      align-items: center; padding: 6px; min-width: 0; width: 100%; color: var(--ink);
+      text-align: left; background: white; border: 1px solid #e8e9f1; border-radius: 8px;
+    }
+    .palette-row:hover { border-color: #9c87de; }
+    .palette-row[aria-pressed="true"] { border-color: #7a5bd0; background: #f3edff; }
+    .palette-label { display: flex; align-items: start; gap: 5px; min-width: 0; }
+    .palette-label b { font-size: .72rem; display: block; overflow-wrap: anywhere; }
+    .palette-label small { font-size: .64rem; color: var(--muted); display: block; overflow-wrap: anywhere; }
+    .identity { display: inline-block; flex: 0 0 11px; height: 11px; border-radius: 50%; margin-top: 4px; box-shadow: 0 0 0 1px #232b3e20; }
+    .slots { min-width: 0; display: grid; grid-template-columns: repeat(var(--columns, 10), minmax(0,1fr)); gap: 4px 2px; }
+    .slot { display: grid; gap: 2px; text-align: center; min-width: 0; }
+    .slot i { height: 18px; background: var(--slot); border: 1px solid #20234216; border-radius: 3px; }
+    .slot small { color: #4a5269; font: clamp(7px, .7vw, 10px)/1.15 Consolas, monospace; }
+    .lab-pane { min-width: 0; --stage-top: 12px; }
+    .lab-stage {
+      position: sticky; top: var(--stage-top); z-index: 4; padding: 16px; margin-bottom: 12px;
+      background: linear-gradient(120deg, #f8f6ff, #f0f3fc); border: 1px solid var(--line); border-radius: 17px;
+    }
+    .lab-stage h2 { font-size: 1.42rem; }
+    .mode-buttons { display: flex; gap: 3px; padding: 3px; margin: 10px 0; background: #e9e6f4; border-radius: 9px; }
+    .mode-buttons button { flex: 1; background: transparent; padding: 5px; border: none; border-radius: 7px; color: var(--muted); font-size: .8rem; font-weight: 680; }
+    .mode-buttons button[aria-pressed="true"] { background: white; color: #5030a9; box-shadow: 0 1px 5px #342d5d16; }
+    .preview-header { position: relative; aspect-ratio: 3 / 1; min-height: 105px; border-radius: 17px; overflow: hidden; background: white; isolation: isolate; box-shadow: 0 3px #524b931c, 0 8px 18px #3a3b6a19; touch-action: none; }
+    .preview-header canvas, .fallback-field { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .preview-header canvas:not([data-ready]) { visibility: hidden; }
+    .preview-header[data-line-warp] #line-layer { visibility: hidden; }
+    #szalagtorzitas { scroll-margin-top: 12px; }
+    .header-copy { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 18px; pointer-events: none; }
+    .header-copy small { font-size: .77rem; font-weight: 650; }
+    .header-copy strong { font-size: clamp(1.35rem, 3.2vw, 2.45rem); letter-spacing: -.05em; line-height: 1.1; }
+    .preview-header[data-caption="center"] .header-copy { align-items:center; padding-bottom:6%; }
+    .preview-header[data-caption="right"] .header-copy { align-items:flex-end; }
+    .preview-header[data-caption="right"] .mode-icon { left:15px; right:auto; }
+    .preview-header:has(.preview-chart:not([hidden])) .header-copy { align-items:flex-start; padding-bottom:0; }
+    .mode-icon { position: absolute; top: 13px; right: 15px; display: flex; align-items: center; pointer-events: none; }
+    .mode-icon svg { width: var(--mode-icon-size, 24px); height: var(--mode-icon-size, 24px); }
+    .preview-chart { position: absolute; right: 14px; bottom: 8px; width: 41%; height: 43%; pointer-events: none; }
+    .stage-title, .stage-tools, .line-pickers, .exports { display:flex; align-items:center; gap:6px; }
+    .stage-title { justify-content:space-between; }
+    .stage-title h2 { font-size:1.28rem; }
+    .stage-tools .gear { text-decoration:none; line-height:1; font-size:18px; }
+    .stage-tools .small-button { min-height:30px; }
+    .stage-tools button[aria-pressed="true"] { background:var(--wash); color:#5030a9; border-color:#c3b0eb; }
+    .sample-label { display: flex; align-items: center; justify-content: space-between; gap: 5px 12px; margin-top: 9px; font-size: .79rem; }
+    .sample-label strong { overflow-wrap: anywhere; }
+    .sample-label .hint { font-size:.71rem; text-align:right; }
+    #chart-switch { flex-shrink:0; }
+    .sample-name { display:flex; align-items:baseline; gap:0 10px; flex-wrap:wrap; }
+    .sample-probes { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; margin: 7px 0 8px; }
+    .probe { display: grid; grid-template-columns: 14px minmax(0,1fr); align-items: center; gap: 0 6px; background: white; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; }
+    .probe i { grid-row: span 2; width: 14px; height: 19px; border-radius: 3px; border: 1px solid #20234222; }
+    .probe b { font-size: .69rem; }
+    .probe code { font-size: .63rem; color: var(--muted); white-space: nowrap; }
+    .sample-track { height: 16px; position: relative; border-radius: 4px; box-shadow: inset 0 0 0 1px #23223b23; margin-bottom: 4px; }
+    .sample-window { box-sizing: border-box; position: absolute; inset-block: -2px; outline: 1px solid #27223d; border: 1px solid #fff; border-radius: 3px; }
+    .sample-center { position: absolute; width: 2px; height: 20px; top: -2px; background: white; box-shadow: 0 0 0 1px #27223d; }
+    .live-controls { display: grid; gap: 5px; padding-top: 4px; }
+    .live-controls > :empty { display: none; }
+    #palette-window-controls, .background-controls { padding-bottom: 6px; border-bottom: 1px solid #dcd7eb; }
+    .live-controls .two-fields { row-gap: 4px; }
+    .line-pickers { display:grid; grid-template-columns: minmax(0,1fr) 28px 28px; align-items:end; gap:4px; }
+    .line-pickers input { width:28px; height:30px; border:1px solid #d9d7e8; border-radius:7px; background:white; padding:2px; cursor:pointer; }
+    .line-pickers input::-webkit-color-swatch-wrapper { padding:1px; }
+    .line-pickers input::-webkit-color-swatch { border:1px solid #232b3e20; border-radius:4px; }
+    .layer-options { display:flex; gap:4px 13px; flex-wrap:wrap; }
+    .layer-options .toggle { font-size:.76rem; gap:3px; }
+    .exports { flex-wrap:wrap; margin-top:4px; }
+    .exports a { font-size:.77rem; color:var(--accent); font-weight:650; }
+    .lab-controls {
+      padding: 12px 16px 16px;
+      scroll-margin-top: calc(var(--stage-height, 460px) + var(--stage-top) + 10px);
+    }
+    .lab-controls h3 { margin-bottom: 7px; }
+    .lab-controls details { border-top: 1px solid var(--line); padding: 8px 0; }
+    summary { cursor: pointer; font-size: .84rem; font-weight: 700; }
+    .tuning-body { display: grid; gap: 6px; padding: 8px 1px 0; }
+    .tuning-note { margin: 2px 0 5px; }
+    .field { display: grid; min-width:0; gap: 2px; color: #3a4260; font-size: .77rem; font-weight: 630; }
+    .field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .field output { color: #5030a9; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .field input[type="range"] { width: 100%; margin: 0; height: 17px; accent-color: var(--accent); }
+    .field select { width: 100%; min-width: 0; border: 1px solid #d9d7e8; border-radius: 7px; padding: 5px 6px; color: var(--ink); background: white; font-size: .79rem; }
+    .toggle { display: flex; align-items: center; gap: 6px; font-size: .8rem; cursor: pointer; }
+    .toggle input { accent-color: var(--accent); }
+    .two-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px 9px; }
+    .slider-grid .tuning-note, .slider-grid .toggle { grid-column: 1 / -1; }
+    .portal-row { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: end; gap: 8px; }
+    .small-button { justify-self: start; border: 1px solid #d9d7e8; border-radius: 7px; background: white; color: var(--ink); padding: 5px 8px; font-size: .77rem; font-weight: 650; }
+    .small-button:disabled { opacity: .5; cursor: auto; }
+    .small-button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+    .sources { margin: 20px 0 0; color: var(--muted); font-size: .8rem; }
+    .sources p { margin: 5px 0; }
+    .source-links { display: flex; gap: 6px 14px; flex-wrap: wrap; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 1120px) {
+      .combo-caption { gap:3px; flex-wrap:wrap; }
+      .combo-caption small { order:3; width:100%; }
+    }
+    @media (max-width: 900px) {
+      .wrap { width: calc(100% - 34px); }
+      .lab-pane { --stage-top: 0px; }
+      .lab-shell { display:flex; flex-direction:column; }
+      .preview-header { max-width:480px; margin-inline:auto; }
+      .lab-panels { display:contents; }
+      .combo-group { order:-1; margin:0; }
+      #palettak { order:1; }
+      .slot small { font-size: 9px; }
+    }
+    @media (max-width: 560px) {
+      .wrap { width: calc(100% - 26px); }
+      .topbar .wrap { padding: 8px 0; gap: 8px; }
+      nav { gap: 8px; }
+      nav a { font-size: .73rem; }
+      nav a:last-child { padding: 5px 7px; }
+      main { padding-top: 26px; }
+      .intro, .section-heading { align-items: flex-start; flex-direction: column; }
+      .reference { padding: 14px; }
+      .phone-row { grid-template-columns: repeat(3, 184px); overflow: auto; scroll-snap-type: x mandatory; padding: 1px 2px 16px; }
+      .caption { align-items: start; flex-direction: column; gap: 1px; }
+      .reference-footer { margin-top: 6px; }
+      .lab-shell { margin-top: 28px; }
+      .lab-stage { padding: 12px; }
+      .preview-header { width:100%; min-height:0; }
+      .stage-title { flex-wrap:wrap; }
+      .stage-title h2 { font-size:1.06rem; }
+      .field-label > span { overflow-wrap:anywhere; }
+      .stage-tools { gap:4px; }
+      .stage-tools .small-button { padding:4px 6px; }
+      .combo-grid { gap:7px; }
+      .ribbon-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .combo-group .heading { align-items:flex-start; flex-wrap:wrap; gap:6px; }
+      .combo-caption small { font-size:.68rem; }
+      .combo-caption { padding:4px 5px; }
+      .line-pickers { grid-template-columns:minmax(0,1fr) 22px 22px; gap:2px; }
+      .line-pickers input { width:22px; }
+      .palette-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+      .palette-label { align-items: baseline; }
+      .palette-label > span:last-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+      .slot small { font-size: clamp(6.5px, 2vw, 9px); }
+    }
+    @media (max-height: 760px) {
+      .lab-stage { padding-block: 9px; }
+      .mode-buttons { margin:5px 0; }
+      .sample-label, .sample-probes { margin-top:4px; }
+      .live-controls { gap:3px; }
+    }
+    @media (max-height: 630px) {
+      .lab-stage { position: static; }
+      .lab-controls { scroll-margin-top: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="../index.html" aria-label="Fluvi látványtervek">
+        <svg class="brand-mark" viewBox="0 0 28 31" aria-hidden="true">
+          <defs><linearGradient id="page-mark" x2=".8" y2="1"><stop stop-color="#21dce8"/><stop offset=".5" stop-color="#3d7af5"/><stop offset="1" stop-color="#a141ef"/></linearGradient></defs>
+          <path fill="url(#page-mark)" d="M2 14C3 1 11 4 25 1C23 13 14 8 8 12C6 13 4 14 2 17Z M3 20Q5 13 12 13L20 12C18 22 10 16 8 25Q6 29 3 29Z"/>
+        </svg>
+        fluvi
+      </a>
+      <nav aria-label="Oldalszakaszok">
+        <a href="#kepernyok">Képernyők</a>
+        <a href="#kombok">Kombinációk</a>
+        <a href="#palettak">Színskálák</a>
+        <a href="#teszt">Fejlécteszt ↓</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="kepernyok" aria-labelledby="page-title">
+      <div class="heading intro">
+        <div>
+          <h1 id="page-title">Fejléc és színskálák</h1>
+          <p>Mind, Balance és Budget · A/B színáramlás és animált vonalak</p>
+        </div>
+        <a class="jump" href="#kombok">Kombinációk kipróbálása ↓</a>
+      </div>
+      <div class="reference">
+        <div class="phone-row" tabindex="0" role="region" aria-label="A három eredeti képernyő egymás mellett">
+          <figure>
+            <figcaption class="caption"><b>Mind</b><span>Napi pontszámok</span></figcaption>
+            <div class="phone" style="--offset: -9.9502488%"><img src="../Elozetek/Fluvi-Budget-avatarsor.png" alt="Mind főképernyő pontszámnaptárral"></div>
+          </figure>
+          <figure>
+            <figcaption class="caption"><b>Balance</b><span>Egyenleg alakulása</span></figcaption>
+            <div class="phone" style="--offset: -117.9104478%"><img src="../Elozetek/Fluvi-Budget-avatarsor.png" alt="Balance főképernyő egyenlegdiagrammal"></div>
+          </figure>
+          <figure>
+            <figcaption class="caption"><b>Budget</b><span>Kiadások megoszlása</span></figcaption>
+            <a href="Fluvi-budget-fullscreen.html" aria-label="Interaktív Budget-képernyő megnyitása"><div class="phone" style="--offset: -225.8706468%"><img src="../Elozetek/Fluvi-Budget-avatarsor.png" alt="Budget főképernyő kategóriaavatarokkal és gyűrűdiagrammal"></div></a>
+          </figure>
+        </div>
+        <div class="reference-footer"><a class="text-link" href="Fluvi-Budget-avatarsor-v2.html">Eredeti HTML ↗</a><a class="text-link" href="Fluvi-budget-fullscreen.html">Interaktív Budget-képernyő ↗</a><a class="text-link" href="Fluvi-budget-osszehasonlitas.html">Flutter és új Budget egymás mellett ↗</a></div>
+      </div>
+    </section>
+
+
+    <div class="lab-shell" id="kombok">
+      <div class="lab-panels">
+      <section class="combo-group" aria-labelledby="combo-title">
+        <div class="heading">
+          <h2 id="combo-title">Kombinációk</h2>
+          <label class="toggle"><input id="keep-background" type="checkbox"> Saját háttér megtartása</label>
+        </div>
+        <p class="hint">A mintákon a vonalak mozognak. A tesztablakban a háttér áramlását is látod.</p>
+        <h3 id="szalagok">Palettakövető szalagok</h3>
+        <div class="combo-grid ribbon-grid" id="ribbon-grid" role="group" aria-labelledby="szalagok"></div>
+        <h3 id="vonalformak">További vonalformák</h3>
+        <div class="combo-grid" id="combo-grid" role="group" aria-labelledby="vonalformak"></div>
+      </section>
+      <section id="palettak" aria-labelledby="palette-title">
+        <div class="heading section-heading">
+          <div><h2 id="palette-title">Színskálák</h2><p>Válassz egy sort az A/B előnézethez. Minden mező alatt ott van a színkód.</p></div>
+        </div>
+        <nav class="palette-nav" aria-label="Palettacsoportok"><a href="#budget">Budget</a><a href="#mind">Mind</a><a href="#balance">Balance</a></nav>
+        <div class="palette-panel" id="budget" aria-labelledby="category-title">
+          <div class="budget-heading">
+            <h3 id="category-title">Budget · kategóriák</h3>
+            <div class="budget-tabs" role="tablist" aria-label="Budget színkészlet">
+              <button type="button" role="tab" id="budget-original" aria-selected="true" aria-controls="catalog-panel" data-set="catalog">Original</button>
+              <button type="button" role="tab" id="budget-12" aria-selected="false" aria-controls="revised-panel" data-set="revised" tabindex="-1">Módosított · 12 + 1</button>
+              <button type="button" role="tab" id="budget-10" aria-selected="false" aria-controls="compact-panel" data-set="compact" tabindex="-1">10 szín</button>
+              <button type="button" role="tab" id="budget-limited-10" aria-selected="false" aria-controls="limited10-panel" data-set="limited10" tabindex="-1">Limited · 10</button>
+              <button type="button" role="tab" id="budget-limited-12" aria-selected="false" aria-controls="limited12-panel" data-set="limited12" tabindex="-1">Limited · 12 + 1</button>
+              <button type="button" role="tab" id="budget-spectrum" aria-selected="false" aria-controls="spectrum-panel" data-set="spectrum" tabindex="-1">Színkör · 10</button>
+              <button type="button" role="tab" id="budget-rainbow" aria-selected="false" aria-controls="rainbow-panel" data-set="rainbow" tabindex="-1">Szivárvány · 10</button>
+            </div>
+          </div>
+          <div id="catalog-panel" role="tabpanel" aria-labelledby="budget-original">
+            <p class="hint budget-note">A kategória alapszíne a tízszínű Compressed V1 skála 7. helyén áll.</p>
+            <div id="catalog-scales" class="palette-list"></div>
+          </div>
+          <div id="revised-panel" role="tabpanel" aria-labelledby="budget-12" hidden>
+            <h4 class="palette-group-title">Kategóriagradiensek</h4>
+            <div class="gradient-grid" id="category-gradients" role="group" aria-label="Kategóriák színátmenetei"></div>
+            <h4 class="palette-group-title">Fejlécskálák · Compressed V1</h4>
+            <p class="hint budget-note">A gradiens középső színe a skála 7. helyén áll. A fejléc a tíz árnyalatból keveri az A/B színeket.</p>
+            <div id="revised-scales" class="palette-list budget-scales"></div>
+          </div>
+          <div id="compact-panel" role="tabpanel" aria-labelledby="budget-10" hidden>
+            <h4 class="palette-group-title">Kategóriagradiensek</h4>
+            <div class="gradient-grid" id="compact-gradients" role="group" aria-label="A tíz kategória színátmenetei"></div>
+            <h4 class="palette-group-title">Fejlécskálák · Compressed V1</h4>
+            <p class="hint budget-note">A gradiens középső színe a skála 7. helyén áll. A fejléc a tíz árnyalatból keveri az A/B színeket.</p>
+            <div id="compact-scales" class="palette-list budget-scales"></div>
+          </div>
+          <div id="limited10-panel" role="tabpanel" aria-labelledby="budget-limited-10" hidden>
+            <p class="hint budget-note">Tíz árnyalat kategóriánként. A sorokban a legkisebb kontraszt látható a <code>#10182D</code> szín és az egyszínű minták között.</p>
+            <div id="limited10-scales" class="palette-list budget-scales limited-scales"></div>
+          </div>
+          <div id="limited12-panel" role="tabpanel" aria-labelledby="budget-limited-12" hidden>
+            <p class="hint budget-note">Tíz árnyalat kategóriánként, a szürkével együtt. A sorokban a legkisebb kontraszt látható a <code>#10182D</code> szín és az egyszínű minták között.</p>
+            <div id="limited12-scales" class="palette-list budget-scales limited-scales"></div>
+          </div>
+          <div id="spectrum-panel" role="tabpanel" aria-labelledby="budget-spectrum" hidden>
+            <h4 class="palette-group-title">Kategóriagradiensek</h4>
+            <div class="gradient-grid two-row-gradients" id="spectrum-gradients" role="group" aria-label="A színkör tíz kategóriagradiense"></div>
+            <h4 class="palette-group-title">Fejlécskálák · Compressed V1</h4>
+            <p class="hint budget-note">A gradiens középső színe kerül a fejlécskála 7. helyére.</p>
+            <div id="spectrum-scales" class="palette-list budget-scales"></div>
+          </div>
+          <div id="rainbow-panel" role="tabpanel" aria-labelledby="budget-rainbow" hidden>
+            <h4 class="palette-group-title">Kategóriagradiensek</h4>
+            <div class="gradient-grid two-row-gradients" id="rainbow-gradients" role="group" aria-label="A referenciakép tíz színoszlopa"></div>
+            <h4 class="palette-group-title">Fejlécskálák</h4>
+            <p class="hint budget-note">A referenciakép hét színsávjából számolt tíz árnyalat, a világostól a telítettig.</p>
+            <div id="rainbow-scales" class="palette-list budget-scales image-scales"></div>
+          </div>
+        </div>
+        <div class="palette-panel" id="mind" aria-labelledby="mind-title">
+          <div class="panel-heading"><h3 id="mind-title">Mind</h3></div>
+          <h4 class="palette-group-title">Fejléc · pontszámskálák</h4>
+          <div id="mind-scales" class="palette-list"></div>
+          <h4 class="palette-group-title">Hőtérkép · 10 és 20 színű változatok, keverési skálák</h4>
+          <div id="heat-scales" class="palette-list"></div>
+        </div>
+        <div class="palette-panel" id="balance" aria-labelledby="balance-title">
+          <div class="panel-heading"><h3 id="balance-title">Balance</h3><p class="hint">A paletták minden, az appban elérhető színerőssége.</p></div>
+          <div id="balance-scales" class="palette-list"></div>
+        </div>
+      </section>
+      </div>
+
+      <section class="lab-pane" id="teszt" aria-labelledby="lab-title">
+        <div id="szalagtorzitas" aria-hidden="true"></div>
+        <div class="lab-stage">
+          <div class="stage-title">
+            <h2 id="lab-title">Fejlécteszt</h2>
+            <div class="stage-tools">
+              <button id="clean-preview" type="button" class="small-button" aria-pressed="false" title="Feliratok, ikon és grafikon elrejtése">Tiszta nézet</button>
+              <button id="pause-motion" type="button" class="small-button" aria-pressed="false">Szünet</button>
+              <a class="gear small-button" href="#header-tuner" aria-label="Ugrás a részletes fejlécbeállításokhoz">☰</a>
+            </div>
+          </div>
+          <div class="mode-buttons" role="group" aria-label="Appmód">
+            <button type="button" data-mode="budget">Budget</button>
+            <button type="button" data-mode="mind">Mind</button>
+            <button type="button" data-mode="balance">Balance</button>
+          </div>
+          <div id="preview-header" class="preview-header">
+            <div class="fallback-field" id="fallback-field"></div>
+            <canvas id="header-canvas" aria-label="Animált A/B színkeverés"></canvas>
+            <svg id="line-layer" class="line-layer" aria-hidden="true"></svg>
+            <div class="header-copy"><small id="preview-label"></small><strong id="preview-value"></strong></div>
+            <span class="mode-icon" id="mode-icon" aria-hidden="true"></span>
+            <svg id="preview-chart" class="preview-chart" viewBox="0 0 150 56" aria-hidden="true" hidden>
+              <defs><linearGradient id="chart-veil" x2="0" y2="1"><stop stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+              <path id="chart-area" fill="url(#chart-veil)" opacity=".32"/>
+              <path id="chart-path" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="sample-label">
+            <div class="sample-name"><strong id="selected-palette"></strong><span class="hint" id="sample-range"></span></div>
+            <label id="chart-switch" class="toggle hint"><input type="checkbox" id="chart-visible"> Grafikon</label>
+          </div>
+          <div id="sample-probes" class="sample-probes" aria-label="Az A, közép és B mintaszínek"></div>
+          <div id="sample-track" class="sample-track" aria-hidden="true"><div class="sample-window" id="sample-window"></div><i class="sample-center" id="sample-center"></i></div>
+          <p class="hint" id="render-status" hidden></p>
+          <div class="live-controls">
+            <div class="two-fields" id="palette-window-controls" role="group" aria-label="Színablak"></div>
+            <div class="two-fields" id="animation-selectors" role="group" aria-label="Header animáció"></div>
+            <div class="two-fields background-controls" id="animation-sliders" role="group" aria-label="Animációs effekt fő csúszkái"></div>
+            <div class="two-fields" id="line-selectors" role="group" aria-label="Vonalréteg"></div>
+            <div class="two-fields" id="line-sliders" role="group" aria-label="Vonalmozgás"></div>
+            <div class="layer-options" id="layer-options"></div>
+            <div class="two-fields" id="warp-sliders" role="group" aria-label="Szalagtorzítás" hidden></div>
+          </div>
+        </div>
+        <div class="lab-controls" id="header-tuner" tabindex="-1" role="region" aria-labelledby="tuner-title">
+          <h3 id="tuner-title">Részletes fejlécbeállítások</h3>
+          <details open>
+            <summary>Vonalréteg és mentés</summary>
+            <div class="tuning-body">
+              <div class="two-fields" id="line-controls"></div>
+              <div class="exports">
+                <button id="save-svg" type="button" class="small-button">Vonalak · SVG</button>
+                <button id="save-json" type="button" class="small-button">Kombináció · JSON</button>
+                <a href="../Flutter/README.md">Flutter-leírás ↗</a>
+              </div>
+              <p class="hint">Az SVG az aktuális vektorképkocka. A JSON a görbék mozgását, a hátteret és a szalagtorzítás beállításait is tartalmazza.</p>
+            </div>
+          </details>
+          <details id="warp-details" open hidden>
+            <summary>Szalagtorzítás</summary>
+            <div class="tuning-body" id="warp-controls"></div>
+          </details>
+          <details open>
+            <summary>Paletta</summary>
+            <div class="tuning-body" id="palette-controls"></div>
+          </details>
+          <details>
+            <summary>Fejléc ikonja, grafikon és áttetszőség</summary>
+            <div class="tuning-body" id="foreground-controls"></div>
+          </details>
+          <details open>
+            <summary>Effekt paraméterei</summary>
+            <div class="tuning-body two-fields slider-grid" id="effect-controls"></div>
+          </details>
+          <details>
+            <summary>Portál belső mozgás</summary>
+            <div class="tuning-body" id="inner-controls"></div>
+          </details>
+          <details>
+            <summary>Portal háttér-morph</summary>
+            <div class="tuning-body" id="background-controls"></div>
+          </details>
+          <details>
+            <summary>Pulzus és érintési hullám</summary>
+            <div class="tuning-body" id="tap-controls"></div>
+          </details>
+        </div>
+      </section>
+    </div>
+
+    <details class="sources">
+      <summary>Fluvi-források</summary>
+      <p>Az előnézet az app A / közép / B mintáiból épül fel. A pozíció a minta közepe, az ablakméret a teljes skála százaléka. A bal és jobb minta külön-külön áll meg a skála szélén.</p>
+      <div class="source-links">
+        <a href="https://github.com/elizerpist/exptv2/blob/02abfd5f7061fb03282531c55fda17769523a6eb/lib/features/dashboard/presentation/core_modes/dashboard_header_visual_tuner.dart">Header animáció menü</a>
+        <a href="https://github.com/elizerpist/exptv2/blob/02abfd5f7061fb03282531c55fda17769523a6eb/shaders/dashboard_header_field.frag">Flutter shader</a>
+        <a href="https://github.com/elizerpist/exptv2/blob/02abfd5f7061fb03282531c55fda17769523a6eb/lib/features/dashboard/presentation/core_modes/dashboard_header_category_scale.dart">Budget kategóriaskálák</a>
+        <a href="https://github.com/elizerpist/exptv2/blob/02abfd5f7061fb03282531c55fda17769523a6eb/lib/features/dashboard/presentation/core_modes/dashboard_header_balance_color_scale.dart">Balance paletták</a>
+        <a href="https://github.com/elizerpist/exptv2/blob/02abfd5f7061fb03282531c55fda17769523a6eb/lib/features/dashboard/presentation/core_modes/dashboard_header_mind_score_color.dart">Mind pontszámskálák</a>
+        <a href="https://github.com/elizerpist/exptv2/blob/02abfd5f7061fb03282531c55fda17769523a6eb/lib/features/dashboard/mind/presentation/mind_year_heatmap_palette_resolver.dart">Mind hőtérképskálák</a>
+      </div>
+    </details>
+  </main>
+  <template id="icon-budget"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-vertical preview-icon"><path d="M10 8h4"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M17 16h4"/><path d="M19 12V3"/><path d="M19 21v-5"/><path d="M3 14h4"/><path d="M5 10V3"/><path d="M5 21v-7"/></svg></template>
+  <template id="icon-mind"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-brain preview-icon"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.464"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.464"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77"/></svg></template>
+  <template id="icon-balance"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-scale preview-icon"><path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/></svg></template>
+  <noscript><p class="wrap">A paletták és az előnézet megjelenítéséhez engedélyezd a JavaScriptet.</p></noscript>
+  <script src="Fluvi-header-data.js"></script>
+  <script src="Fluvi-header-limited-scales.js"></script>
+  <script src="Fluvi-header-shader.js"></script>
+  <script src="Fluvi-header-warp-shader.js"></script>
+  <script src="Fluvi-header-model.js"></script>
+  <script src="Fluvi-header-lines.js"></script>
+  <script src="Fluvi-fluid-effects.js"></script>
+  <script src="Fluvi-header-labor.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+name: fluvi_header_lines
+description: Fluvi fejléc, animált vektorréteg az A/B színmező felett.
+publish_to: none
+version: 1.0.0
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  assets:
+    - assets/

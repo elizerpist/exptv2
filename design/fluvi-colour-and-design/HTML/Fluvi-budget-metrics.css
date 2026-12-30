@@ -1,0 +1,11 @@
+:root {
+  /* Flutter's flat BNB03 bar at the 412px Budget reference width. */
+  --fluvi-nav-height: calc(75px * 412 / 428);
+  --fluvi-nav-safe-height: calc(var(--fluvi-nav-height) + env(safe-area-inset-bottom, 0px));
+}
+.mask-option { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 750; cursor: pointer; }
+.mask-option input { appearance: none; position: relative; margin: 0; width: 25px; height: 15px; border-radius: 12px; background: #c4cfde; cursor: pointer; }
+.mask-option input:checked { background: #6552c5; }
+.mask-option input::before { content: ""; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: white; }
+.mask-option input:checked::before { transform: translateX(10px); }
+.mask-option input:focus-visible { outline: 2px solid #553bc2; outline-offset: 3px; }
