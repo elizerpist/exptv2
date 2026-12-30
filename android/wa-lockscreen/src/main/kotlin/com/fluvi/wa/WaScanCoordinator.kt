@@ -6,6 +6,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -17,12 +18,13 @@ internal interface WaScanHost {
     val lastState: WaSystemState
     val hasAmbient: Boolean
     fun orbOwner(): WaAttachment?
+    fun addingOrb(): WaAttachment?
     fun hasOrbAttachment(): Boolean
     fun copyPowerNode(): AccessibilityNodeInfo?
     fun revokeRestrictedAmbient()
     fun scheduleExpiry()
     fun checkState(source: WaSource): Boolean
-    fun showOrb(episode: Long, animate: Boolean): Boolean
+    fun showOrb(entrance: WaEntrance, animate: Boolean): Boolean
     fun hideOrb(reason: WaHideReason, unlock: WaUnlockTrigger? = null): Long
 }
 
@@ -37,6 +39,7 @@ internal class WaScanCoordinator(
 ) {
     private val session get() = host.session
     private var scan: Job? = null
+    private var retriedMaterialEpisode = 0L
     private var wakeRead: WaWakeRead? = null
     private var displayWake: WaDisplayWake? = null
     var scene = WaLockscreenScene.UNKNOWN
@@ -86,14 +89,18 @@ internal class WaScanCoordinator(
         } else null
         wakeRead = initial
         record(WaStage.SCAN_OFFER, source, type = type, scan = id)
-        scan = scope.launch {
+        // Install the job before Main.immediate can re-enter through a host operation.
+        scan = scope.launch(start = CoroutineStart.LAZY) {
             val start = SystemClock.uptimeMillis()
             val sessionId = session
             val window = host.orbOwner()
+            val adding = host.addingOrb()
             val generation = tracking.generation
             // The same identity is required before applying a result and after suspending for add.
-            fun current() = id == scanId && episode.owns(owner) && sessionId == session &&
-                generation == tracking.generation && window == host.orbOwner()
+            fun latest() = id == scanId && episode.owns(owner) && sessionId == session
+            fun current() = latest() && generation == tracking.generation &&
+                window == host.orbOwner() && adding == host.addingOrb()
+            var delivered = false
             val history = tracking.history(window)
             var attempt = history?.begin(id)
             fun finish(disposition: WaScanDisposition, atNs: Long = SystemClock.elapsedRealtimeNanos()) {
@@ -158,6 +165,10 @@ internal class WaScanCoordinator(
                     finish(WaScanDisposition.GATE_DENIED)
                     return@launch
                 }
+                if (!current()) {
+                    finish(WaScanDisposition.STALE)
+                    return@launch
+                }
                 if (initial?.retryNeeded(result.cacheCleared, result.reading) == true) {
                     // A previous MAIN cannot authorize entrance while the new read is pending.
                     scene = WaLockscreenScene.UNKNOWN
@@ -174,16 +185,28 @@ internal class WaScanCoordinator(
                     return@launch
                 }
                 Log.i("FluviBalanceOrb", "eligible session=$session scan=$id reason=$source begin=$start end=${SystemClock.uptimeMillis()}")
-                if (window == null && episode.entranceAdmitted) {
+                if (window == null && adding == null && episode.entranceAdmitted) {
                     record(WaStage.ADD_WAIT, source, scan = id)
                     delay(50)
-                } else if (window == null) {
+                } else if (window == null && adding == null) {
                     // Let queued restrictions win without a restartable first-add timer.
                     yield()
                 }
                 if (current() && scene == WaLockscreenScene.MAIN &&
-                    host.checkState(WaSource.ADD_RECHECK) && episode.owns(owner) && !host.hasAmbient) {
-                    if (host.showOrb(owner, !episode.entranceAdmitted)) episode.attached(owner)
+                    host.checkState(WaSource.ADD_RECHECK) && current() && !host.hasAmbient) {
+                    val entrance = WaEntrance(
+                        sessionId, owner, episode, host, tracking, generation, window ?: adding, window != null,
+                        retryContent = {
+                            // A delivery racing preparation can ask for one new full
+                            // read per wake. Never let a publisher drive a retry loop.
+                            if (retriedMaterialEpisode != owner) {
+                                retriedMaterialEpisode = owner
+                                wakeRefresh.offer(0, 0)
+                            }
+                        },
+                    ) { latest() && scene == WaLockscreenScene.MAIN }
+                    delivered = host.showOrb(entrance, !episode.entrancePublished)
+                    if (delivered) episode.attached(owner)
                 }
             } catch (cancelled: CancellationException) {
                 if (sample != null && sample.returned == 0L) {
@@ -199,8 +222,14 @@ internal class WaScanCoordinator(
                 if (wakeRead === initial) wakeRead = null
                 WaLockscreenCapture.scanEnded(capture, sample)
                 powerNode?.recycle()
+                // If this read straddled its own root callback, its generation is
+                // stale. Queue one normal read against the now-attached owner.
+                if (adding != null && latest() && host.orbOwner() == adding &&
+                    generation != tracking.generation && !delivered
+                ) wakeRefresh.offer(received, eventTime)
             }
         }
+        scan?.start()
     }
 
     fun withdraw(

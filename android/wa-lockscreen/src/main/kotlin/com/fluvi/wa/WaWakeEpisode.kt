@@ -70,6 +70,8 @@ internal class WaWakeEpisode {
         private set
     var entranceAdmitted = false
         private set
+    var entrancePublished = false
+        private set
     private var observedBoundary = false
     private var screenOn = false
     private var securedOwner: WaAttachment? = null
@@ -104,6 +106,7 @@ internal class WaWakeEpisode {
         barrier = WaBarrier.OPEN
         id++
         entranceAdmitted = false
+        entrancePublished = false
         observedBoundary = false
         screenOn = false
         return true
@@ -119,6 +122,10 @@ internal class WaWakeEpisode {
         // A swipe-only or already trusted screen can start unlocked, so require an edge.
         if (state.deviceLocked == true) securedOwner = owner
         return if (state.deviceLocked == false && securedOwner == owner) WaHideReason.UNLOCKED else null
+    }
+
+    fun published(episode: Long) {
+        if (owns(episode)) entrancePublished = true
     }
 
     fun attached(episode: Long) {

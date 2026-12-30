@@ -2,8 +2,6 @@ package com.fluvi.wa
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -85,6 +83,9 @@ class WaOrbWindow(
     private val attached get() = root?.let(::live) == true
     val hasAttachment get() = root?.let { it.isAttachedToWindow || it.parent != null } == true
     val owner: WaAttachment? get() = root?.takeIf(::live)?.owner
+    val addingOwner: WaAttachment? get() = root?.takeIf {
+        it.adding && !it.revoked && !it.isAttachedToWindow
+    }?.owner
 
     private fun live(frame: OrbRoot): Boolean =
         root === frame && !frame.revoked && frame.isAttachedToWindow && frame.visibility == View.VISIBLE
@@ -115,16 +116,36 @@ class WaOrbWindow(
         if (root == null) widget.prepare(widgetKey(session, episode, id, dp), info)
     }
 
+    fun rejectContent(entrance: WaEntrance) {
+        if (entrance.targets(root?.owner)) hide(WaHideReason.CONTENT)
+    }
+
     fun show(
-        session: Long, episode: Long, widgetId: Int, info: AppWidgetProviderInfo, dp: Int,
-        center: OrbPlacement, animate: Boolean, style: WaOrbStyle, canEnter: () -> Boolean,
+        entrance: WaEntrance, widgetId: Int, info: AppWidgetProviderInfo, dp: Int,
+        center: OrbPlacement, animate: Boolean, style: WaOrbStyle, bindingCurrent: () -> Boolean,
     ): Boolean {
-        if (attached && owner?.service == session && owner?.episode == episode && id == widgetId) {
-            resize(dp, style)
-            return attached
+        val session = entrance.session
+        val episode = entrance.episode
+        val previous = root
+        if (!entrance.targets(previous?.owner)) return false
+        if (previous != null) {
+            if (previous.revoked) return false
+            if (previous.owner.service != session || previous.owner.episode != episode || id != widgetId ||
+                !previous.hasPublished && (sizeDp != dp || !previous.materialCurrent())
+            ) {
+                hide(WaHideReason.REPLACE)
+                entrance.materialChanged()
+                return false
+            }
+            if (attached) resize(dp, style)
+            if (root !== previous || previous.revoked) return false
+            if (!previous.hasPublished && entrance.current) {
+                previous.stopEntrance()
+                previous.permit = entrance
+                previous.resumeEntrance()
+            }
+            return root === previous && !previous.revoked
         }
-        if (root != null) hide(WaHideReason.REPLACE)
-        if (root != null) return false
         val dimensions = measure(dp)
         if (!dimensions.usable.fits) {
             widget.discard()
@@ -134,56 +155,52 @@ class WaOrbWindow(
         sizeDp = dp
         geometry = dimensions
         placement = center
-        val shouldAnimate = animate && animatorsEnabled()
-        val frame = OrbRoot(context, WaAttachment(session, episode, ++window, widgetId, dp))
-        frame.entry = {
-            if (shouldAnimate) startEntrance(frame)
-            else {
-                frame.mark(if (animate) WaStage.ENTRANCE_DISABLED else WaStage.ENTRANCE_REUSED)
-                frame.visual.alpha = 1f
-            }
+        val key = widgetKey(session, episode, widgetId, dp)
+        val frame = OrbRoot(context, WaAttachment(session, episode, ++window, widgetId, dp), animate) {
+            key.configuration == context.resources.configuration && bindingCurrent()
         }
-        if (shouldAnimate) {
-            frame.visual.alpha = 0f
-            frame.visual.scaleX = 0.95f
-            frame.visual.scaleY = 0.95f
-        }
+        frame.permit = entrance
+        frame.visual.alpha = 0f
         val diameter = dimensions.usable.diameter
-        val params = overlayLayout(dimensions, center, "Fluvi Balance ORB")
+        val params = overlayLayout(
+            dimensions, center, "Fluvi Balance ORB", WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        )
         root = frame
         layout = params
         try {
-            val content = widget.obtain(widgetKey(session, episode, widgetId, dp), info)
+            val content = widget.obtain(key, info)
             frame.visual.addView(content, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             frame.applyStyle(style)
-            frame.canEnter = canEnter
             if (Build.VERSION.SDK_INT >= 34) {
                 val child = WaSurfaceChild(context, handler, { bindChild(frame, it) }, {
                     embeddingFailed(frame, it, "SURFACE_LOST")
                 })
                 frame.child = child
                 frame.presenter = WaPresenter.SURFACE_CHILD
-                frame.visual.alpha = 0f
                 frame.addView(child.surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             } else frame.addVisual()
-            if (!canEnter() || root !== frame || frame.revoked) {
-                if (root === frame) hide(WaHideReason.UNKNOWN)
+            if (!entrance.reserve(frame.owner) { root === frame && !frame.revoked && frame.materialCurrent() }) {
+                if (root === frame) {
+                    hide(WaHideReason.UNKNOWN)
+                    if (!frame.materialCurrent()) entrance.materialChanged()
+                }
                 return false
             }
             frame.mark(WaStage.MATERIAL_READY)
+            frame.adding = true
             wm.addView(frame, params)
             if (root !== frame || frame.revoked) return false
             frame.mark(WaStage.ATTACH)
             frame.listening = true
             host.startListening()
-            if (frame.child == null) {
-                if (shouldAnimate) waitForDraw(frame)
-                else frame.mark(if (animate) WaStage.ENTRANCE_DISABLED else WaStage.ENTRANCE_REUSED)
-            }
+            if (root !== frame || frame.revoked) return false
+            frame.added = true
+            if (frame.child == null && !frame.drawReady && frame.clearDrawWait == null) waitForDraw(frame)
+            frame.resumeEntrance()
             log(frame, "attach", "dp=$dp diameter=$diameter x=${params.x} y=${params.y}")
-            return true
+            return root === frame && !frame.revoked
         } catch (error: RuntimeException) {
-            hide(WaHideReason.ATTACH_FAILED)
+            if (root === frame) hide(WaHideReason.ATTACH_FAILED)
             Log.w(TAG, "attach failed: ${error.javaClass.simpleName}")
             return false
         }
@@ -196,9 +213,7 @@ class WaOrbWindow(
     private fun bindChild(frame: OrbRoot, child: WaSurfaceChild) {
         if (!live(frame) || frame.child !== child) return
         try {
-            child.attach(frame.visual, checkNotNull(layout).width)
-            check(child.ready)
-            log(frame, "child-bound", "presenter=${frame.presenter}")
+            child.prepare(frame.visual, checkNotNull(layout).width)
             waitForDraw(frame)
         } catch (error: RuntimeException) {
             embeddingFailed(frame, child, error.javaClass.simpleName)
@@ -209,15 +224,14 @@ class WaOrbWindow(
         if (!live(frame) || frame.child !== child) return
         frame.presenterFailure = reason
         log(frame, "child-unavailable", "reason=$reason")
-        if (frame.hasPublished || frame.canEnter?.invoke() != true) {
+        if (frame.hasPublished) {
             if (live(frame)) hide(WaHideReason.ATTACH_FAILED)
             return
         }
         if (!live(frame) || frame.child !== child) return
         frame.clearDrawWait?.invoke()
-        frame.entrance?.removeAllListeners()
-        frame.entrance?.cancel()
-        frame.entrance = null
+        frame.drawReady = false
+        frame.stopEntrance()
         frame.child = null
         try {
             child.dispose()
@@ -239,13 +253,18 @@ class WaOrbWindow(
             if (frame.clearDrawWait !== clear || !view.isAttachedToWindow) return@Runnable
             clear()
             val child = frame.child
-            if (child != null && !child.ready) {
-                embeddingFailed(frame, child, "INVALID_SURFACE")
-                return@Runnable
+            if (child != null) {
+                try {
+                    check(child.ready)
+                    child.embedPending()
+                    log(frame, "child-bound", "presenter=${frame.presenter}")
+                } catch (error: RuntimeException) {
+                    embeddingFailed(frame, child, error.javaClass.simpleName)
+                    return@Runnable
+                }
             }
-            if (live(frame) && frame.canEnter?.invoke() == true && live(frame) && frame.child === child) {
-                frame.entry?.invoke()
-            }
+            frame.drawReady = true
+            frame.resumeEntrance()
         }
         val listener = ViewTreeObserver.OnPreDrawListener {
             start.run()
@@ -264,13 +283,16 @@ class WaOrbWindow(
 
     private fun startEntrance(frame: OrbRoot) {
         val visual = frame.visual
-        val motion = AnimatorSet().apply {
-            playTogether(
-                ObjectAnimator.ofFloat(visual, View.SCALE_X, 1f),
-                ObjectAnimator.ofFloat(visual, View.SCALE_Y, 1f),
-                ObjectAnimator.ofFloat(visual, View.ALPHA, 1f),
-            )
+        val motion = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 300
+            addUpdateListener {
+                if (frame.entrance !== it || !live(frame)) return@addUpdateListener
+                val alpha = it.animatedValue as Float
+                val scale = 0.95f + 0.05f * alpha
+                visual.scaleX = scale
+                visual.scaleY = scale
+                visual.alpha = alpha
+            }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (live(frame) && frame.entrance === animation) {
@@ -365,8 +387,7 @@ class WaOrbWindow(
         frame.mark(WaStage.LOCAL_HIDE)
         cancelDrag(restore = false)
         frame.clearDrawWait?.invoke()
-        frame.canEnter = null
-        frame.entry = null
+        frame.permit = null
         if (motion != null) {
             motion.cancel()
             frame.mark(WaStage.ENTRANCE_CANCEL)
@@ -531,17 +552,22 @@ class WaOrbWindow(
         }
     }
 
-    private inner class OrbRoot(context: Context, val owner: WaAttachment) : FrameLayout(context) {
+    private inner class OrbRoot(
+        context: Context, val owner: WaAttachment, private val animate: Boolean,
+        val materialCurrent: () -> Boolean,
+    ) : FrameLayout(context) {
         var revoked = false
         var hide = 0L
         var hideReason = WaHideReason.NONE
         var localHideAt = 0L
         var listening = false
         var nodeWindowId = -1
-        var entrance: AnimatorSet? = null
+        var entrance: ValueAnimator? = null
         var clearDrawWait: (() -> Unit)? = null
-        var canEnter: (() -> Boolean)? = null
-        var entry: (() -> Unit)? = null
+        var permit: WaEntrance? = null
+        var adding = false
+        var added = false
+        var drawReady = false
         var child: WaSurfaceChild? = null
         var presenter = WaPresenter.LEGACY_API
         var presenterFailure: String? = null
@@ -554,11 +580,20 @@ class WaOrbWindow(
         var hasPublished = false
             private set
         private var maskView: ImageView? = null
-        val visual = object : FrameLayout(context) {
+        val visual: FrameLayout = object : FrameLayout(context) {
             override fun setAlpha(alpha: Float) {
-                if (revoked && alpha > 0f) return
+                if (alpha > 0f) {
+                    if (revoked) return
+                    if (!hasPublished) {
+                        val grant = permit ?: return
+                        if (!grant.take(owner) { ready(grant) }) {
+                            blocked(grant)
+                            return
+                        }
+                    }
+                }
                 super.setAlpha(alpha)
-                if (alpha > 0f) publishNonzero()
+                if (alpha > 0f && !hasPublished) publishNonzero()
             }
 
             override fun dispatchDraw(canvas: android.graphics.Canvas) {
@@ -566,7 +601,6 @@ class WaOrbWindow(
                 if (live(this@OrbRoot) && !drawLogged) {
                     drawLogged = true
                     mark(WaStage.ROOT_DRAW)
-                    if (alpha > 0f) publishNonzero()
                     log(this@OrbRoot, "root-draw", "width=$width height=$height")
                 }
             }
@@ -594,11 +628,64 @@ class WaOrbWindow(
             mask.visibility = View.VISIBLE
         }
 
+        private fun ready(grant: WaEntrance) = permit === grant && added && drawReady &&
+            live(this) && visual.isAttachedToWindow && displayId == Display.DEFAULT_DISPLAY &&
+            child?.ready != false && materialCurrent()
+
+        fun stopEntrance() {
+            val motion = entrance ?: return
+            entrance = null
+            motion.removeAllListeners()
+            motion.cancel()
+            mark(WaStage.ENTRANCE_CANCEL)
+        }
+
+        // A superseding scan owns the next decision. Never clean up its new root
+        // or consume the new permit from an old animation callback.
+        private fun blocked(grant: WaEntrance) {
+            if (permit !== grant || hasPublished || revoked || root !== this) return
+            stopEntrance()
+            permit = null
+            if (grant.superseded) return
+            hide(WaHideReason.UNKNOWN)
+            if (!materialCurrent()) grant.materialChanged()
+        }
+
+        fun resumeEntrance() {
+            val grant = permit ?: return
+            if (hasPublished || !added || !drawReady || entrance != null) return
+            if (animate && animatorsEnabled()) {
+                if (grant.begin(owner) { ready(grant) }) startEntrance(this) else blocked(grant)
+            } else {
+                if (!grant.permits(owner) || !ready(grant)) {
+                    blocked(grant)
+                    return
+                }
+                mark(if (animate) WaStage.ENTRANCE_DISABLED else WaStage.ENTRANCE_REUSED)
+                visual.scaleX = 1f
+                visual.scaleY = 1f
+                visual.alpha = 1f
+            }
+        }
+
         private fun publishNonzero() {
-            if (!hasPublished && live(this)) {
-                hasPublished = true
-                WaLockscreenCapture.visible(owner)
-                mark(WaStage.FIRST_NONZERO)
+            hasPublished = true
+            permit?.published()
+            permit = null
+            WaLockscreenCapture.visible(owner)
+            mark(WaStage.FIRST_NONZERO)
+            val params = checkNotNull(layout)
+            val dimensions = checkNotNull(geometry)
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            if (!safeUpdate(dimensions.usable.position(placement), dimensions)) {
+                if (root === this) hide(WaHideReason.ATTACH_FAILED)
+                return
+            }
+            if (!live(this)) return
+            try {
+                child?.enableTouch()
+            } catch (error: RuntimeException) {
+                if (root === this) hide(WaHideReason.ATTACH_FAILED)
             }
         }
 
@@ -608,7 +695,7 @@ class WaOrbWindow(
         )
 
         private fun dragEvent(event: MotionEvent): Boolean {
-            if (!live(this)) return false
+            if (!hasPublished || !live(this)) return false
             val dimensions = geometry ?: return false
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 cancelDrag(restore = true)
@@ -647,9 +734,14 @@ class WaOrbWindow(
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
+            if (root !== this || revoked) return
+            adding = false
             attachedAt = WaTime.now()
-            displayId = display?.displayId ?: Display.DEFAULT_DISPLAY
-            WaLastUnlock.tracking.attached(owner, displayId)
+            displayId = display?.displayId ?: Display.INVALID_DISPLAY
+            val tracking = WaLastUnlock.tracking
+            val before = tracking.generation
+            tracking.attached(owner, displayId)
+            permit?.attached(owner, before)
             mark(WaStage.ROOT_ATTACHED)
         }
 
@@ -657,6 +749,8 @@ class WaOrbWindow(
             unlock?.update { it.copy(detached = it.detached ?: WaTime.now()) }
             WaLockscreenCapture.hidden(owner)
             mark(WaStage.DETACHED)
+            added = false
+            permit = null
             clearDrawWait?.invoke()
             if (root === this && !revoked) {
                 handler.post { if (root === this) hide(WaHideReason.DISPLAY) }

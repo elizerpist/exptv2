@@ -40,11 +40,14 @@ class WaScanCoordinatorTest {
         override var lastState = WaSystemState(Display.STATE_ON, true, true)
         override var hasAmbient = false
         var owner: WaAttachment? = null
+        var adding: WaAttachment? = null
+        lateinit var permit: WaEntrance
         var reading = WaSceneReading.MAIN
         var reader: WaSceneReader? = null
         var cacheCleared = false
         var copies = 0
         var onRead: () -> Unit = {}
+        var onCheck: (WaSource) -> Unit = {}
         var onHide: () -> Unit = {}
         var job: Job? = null
         var post: Runnable? = null
@@ -72,7 +75,8 @@ class WaScanCoordinatorTest {
             scans.offerScan(WaSource.ACCESSIBILITY, target = target)
         }
         override fun orbOwner() = owner
-        override fun hasOrbAttachment() = owner != null
+        override fun addingOrb() = adding
+        override fun hasOrbAttachment() = owner != null || adding != null
         override fun copyPowerNode(): AccessibilityNodeInfo? {
             copies++
             return null
@@ -81,10 +85,12 @@ class WaScanCoordinatorTest {
         override fun scheduleExpiry() { calls += "expiry" }
         override fun checkState(source: WaSource): Boolean {
             calls += source.name
+            onCheck(source)
             return lastState.ready
         }
-        override fun showOrb(episode: Long, animate: Boolean): Boolean {
-            calls += "show:$episode:$animate"
+        override fun showOrb(entrance: WaEntrance, animate: Boolean): Boolean {
+            permit = entrance
+            calls += "show:${entrance.episode}:$animate"
             return true
         }
         override fun hideOrb(reason: WaHideReason, unlock: WaUnlockTrigger?): Long {
@@ -170,8 +176,11 @@ class WaScanCoordinatorTest {
         offer()
         main.drain()
         assertTrue(episode.entranceAdmitted)
-        owner = WaAttachment(session, episode.id, 9, 36, 112)
-        tracking.attached(owner!!, Display.DEFAULT_DISPLAY)
+        val frame = WaAttachment(session, episode.id, 9, 36, 112)
+        assertTrue(permit.reserve(frame) { true })
+        attach(frame)
+        assertTrue(permit.take(frame) { true })
+        permit.published()
         calls.clear()
         tree.missing = 68
         offer()
@@ -214,6 +223,155 @@ class WaScanCoordinatorTest {
         offer()
         main.drain()
         assertEquals(listOf("show:1:true"), calls.filter { it.startsWith("show:") })
+    }
+
+    private fun Harness.beginAdd(): WaAttachment {
+        offer()
+        main.drain()
+        val frame = WaAttachment(session, episode.id, 9, 36, 112)
+        assertTrue(permit.reserve(frame) { true })
+        adding = frame
+        return frame
+    }
+
+    private fun Harness.attach(frame: WaAttachment) {
+        val before = tracking.generation
+        adding = null
+        owner = frame
+        tracking.attached(frame, Display.DEFAULT_DISPLAY)
+        permit.attached(frame, before)
+    }
+
+    @Test fun anAddedButUnpublishedRootDoesNotUseUpTheEpisodeAnimation() = replay {
+        val frame = beginAdd()
+        attach(frame)
+        reading = WaSceneReading.UNKNOWN
+        offer()
+        main.drain()
+        owner = null
+        reading = WaSceneReading.MAIN
+        calls.clear()
+        offer()
+        main.step()
+        main.awaitReattach()
+        assertEquals(listOf("SCAN_APPLY", "ADD_RECHECK", "show:1:true"), calls)
+    }
+
+    @Test fun rejectedReservationCannotBeRevivedByAnAttachmentCallback() = replay {
+        offer()
+        main.drain()
+        val frame = WaAttachment(session, episode.id, 9, 36, 112)
+        assertFalse(permit.reserve(frame) { false })
+        attach(frame)
+        assertFalse(permit.take(frame) { true })
+    }
+
+    @Test fun readyGrantIsSingleUseEvenDuringReentrantCheck() = replay {
+        val frame = beginAdd()
+        assertFalse(permit.take(frame) { true })
+        attach(frame)
+        onCheck = { assertFalse(permit.take(frame) { true }) }
+        assertTrue(permit.take(frame) { true })
+        assertFalse(permit.take(frame) { true })
+        assertEquals(2, calls.count { it == "ENTRANCE" })
+    }
+
+    @Test fun pendingReadSupersedesPriorMainAndOnlyNewFullMainCanResume() = replay {
+        val frame = beginAdd()
+        attach(frame)
+        val old = permit
+        offer()
+        assertEquals(WaLockscreenScene.MAIN, scans.scene)
+        assertFalse(old.take(frame) { true })
+        main.drain()
+        assertFalse(old.take(frame) { true })
+        assertTrue(permit.take(frame) { true })
+        assertFalse(permit.take(frame) { true })
+    }
+
+    @Test fun readSpanningAttachmentRequiresOneFreshReadOnThatOwner() = replay {
+        val frame = beginAdd()
+        onRead = { attach(frame) }
+        offer()
+        main.drain()
+        assertFalse(permit.take(frame) { true })
+        onRead = {}
+        checkNotNull(post).run()
+        main.drain()
+        assertNull(post)
+        assertTrue(permit.take(frame) { true })
+    }
+
+    @Test fun newMainBeforeRootCallbackReplacesTheReservation() = replay {
+        val frame = beginAdd()
+        val old = permit
+        offer()
+        main.drain()
+        assertNotSame(old, permit)
+        attach(frame)
+        assertFalse(old.take(frame) { true })
+        assertTrue(permit.take(frame) { true })
+    }
+
+    @Test fun foreignAttachmentBeforeExpectedRootCannotTransferTheGeneration() = replay {
+        val frame = beginAdd()
+        tracking.attached(frame.copy(window = 99), 0)
+        attach(frame)
+        assertFalse(permit.take(frame) { true })
+    }
+
+    @Test fun grantRechecksAllIdentityAndReadinessAfterTheSystemRead() {
+        for (case in 0..9) replay {
+            val frame = beginAdd()
+            attach(frame)
+            var ready = true
+            onCheck = {
+                when (case) {
+                    0 -> offer()
+                    1 -> episode.close(WaBarrier.UNLOCKED)
+                    2 -> session++
+                    3 -> owner = frame.copy(window = 10)
+                    4 -> tracking.attached(frame, 0)
+                    5 -> hasAmbient = true
+                    6 -> ready = false
+                    7 -> lastState = lastState.copy(locked = false)
+                    8 -> scans.withdraw(WaHideReason.SCREEN_OFF, WaSource.SCREEN_OFF)
+                    9 -> owner = frame.copy(dp = 80)
+                }
+            }
+            assertFalse("case $case", permit.take(frame) { ready })
+            onCheck = {}
+        }
+    }
+
+    @Test fun scanSupersededInsideAddRecheckMustNotAdd() = replay {
+        onCheck = {
+            if (it == WaSource.ADD_RECHECK) {
+                onCheck = {}
+                reading = WaSceneReading.APP_WINDOW_PRESENT
+                offer()
+            }
+        }
+        offer()
+        main.drain()
+        assertFalse(calls.toString(), calls.any { it.startsWith("show:") })
+        assertFalse(episode.entranceAdmitted)
+        assertTrue("hide:RESTRICTED" in calls)
+    }
+
+    @Test fun scanSupersededInsideApplyMustNotApplyOrWithdraw() = replay {
+        reading = WaSceneReading.UNKNOWN
+        onCheck = {
+            if (it == WaSource.SCAN_APPLY) {
+                onCheck = {}
+                reading = WaSceneReading.MAIN
+                offer()
+            }
+        }
+        offer()
+        main.drain()
+        assertFalse(calls.toString(), calls.any { it.startsWith("hide:") })
+        assertEquals(1, calls.count { it.startsWith("show:") })
     }
 
     @Test fun replacementDuringFirstYieldAllowsOnlyTheSuccessorToAdd() = replay {

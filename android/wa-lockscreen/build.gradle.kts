@@ -30,5 +30,8 @@ kotlin.compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("org.mockito:mockito-core:5.14.2")
 }
+
+apply(from = rootProject.file("robolectric.gradle.kts"))

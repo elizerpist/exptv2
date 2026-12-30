@@ -3,6 +3,7 @@ package com.fluvi.wa
 import android.annotation.TargetApi
 import android.content.Context
 import android.graphics.PixelFormat
+import android.graphics.Region
 import android.os.Handler
 import android.util.Log
 import android.view.Display
@@ -31,8 +32,13 @@ internal class WaSurfaceChild(
     private var closed = false
     val ready get() = owned?.surfaceControl?.isValid == true && surface.holder.surface.isValid
 
-    @Suppress("DEPRECATION")
     fun attach(visual: View, diameter: Int) {
+        prepare(visual, diameter)
+        embed()
+    }
+
+    @Suppress("DEPRECATION")
+    fun prepare(visual: View, diameter: Int) {
         check(!closed && host == null && surface.holder.surface.isValid)
         val display = checkNotNull(surface.display)
         check(display.displayId == Display.DEFAULT_DISPLAY)
@@ -40,15 +46,28 @@ internal class WaSurfaceChild(
         val viewHost = SurfaceControlViewHost(visual.context, display, token)
         host = viewHost
         viewHost.setView(visual, diameter, diameter)
-        val supplied = checkNotNull(viewHost.surfacePackage)
-        var transferred = false
+        owned = checkNotNull(viewHost.surfacePackage)
+        check(ready)
+    }
+
+    // The windowless child has its own input channel. Keep it out of the
+    // hierarchy until its root exists and the empty touch region is installed.
+    fun embedPending() {
+        checkNotNull(host?.view?.rootSurfaceControl).setTouchableRegion(Region())
+        embed()
+    }
+
+    fun enableTouch() {
+        checkNotNull(host?.view?.rootSurfaceControl).setTouchableRegion(null)
+    }
+
+    private fun embed() {
+        val supplied = SurfaceControlViewHost.SurfacePackage(checkNotNull(owned))
         try {
-            owned = SurfaceControlViewHost.SurfacePackage(supplied)
-            check(owned?.surfaceControl?.isValid == true)
             surface.setChildSurfacePackage(supplied)
-            transferred = true
-        } finally {
-            if (!transferred) supplied.release()
+        } catch (error: RuntimeException) {
+            supplied.release()
+            throw error
         }
     }
 

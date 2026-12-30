@@ -36,6 +36,7 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
             override val lastState get() = this@WaLockscreenService.lastState
             override val hasAmbient get() = ambient?.hasWindow == true
             override fun orbOwner() = this@WaLockscreenService.orbOwner()
+            override fun addingOrb() = this@WaLockscreenService.addingOrb()
             override fun hasOrbAttachment() = this@WaLockscreenService.hasOrbAttachment()
             override fun copyPowerNode() = powerMenuSource?.let(AccessibilityNodeInfo::obtain)
             override fun revokeRestrictedAmbient() { ambient?.revoke("RESTRICTED") }
@@ -44,8 +45,8 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
                 main.postDelayed(expireUnlockObservation, WaUnlockTracking.CONFIRM_NS / 1_000_000L + 1)
             }
             override fun checkState(source: WaSource) = this@WaLockscreenService.checkState(source)
-            override fun showOrb(episode: Long, animate: Boolean) =
-                this@WaLockscreenService.showOrb(episode, animate)
+            override fun showOrb(entrance: WaEntrance, animate: Boolean) =
+                this@WaLockscreenService.showOrb(entrance, animate)
             override fun hideOrb(reason: WaHideReason, unlock: WaUnlockTrigger?) =
                 this@WaLockscreenService.hideOrb(reason, unlock)
         }
@@ -73,9 +74,10 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
 
     protected abstract fun contentAvailable(): Boolean
     protected abstract fun prepareOrb(episode: Long)
-    protected abstract fun showOrb(episode: Long, animate: Boolean): Boolean
+    protected abstract fun showOrb(entrance: WaEntrance, animate: Boolean): Boolean
     protected abstract fun hideOrb(reason: WaHideReason, unlock: WaUnlockTrigger? = null): Long
     protected abstract fun orbOwner(): WaAttachment?
+    protected abstract fun addingOrb(): WaAttachment?
     protected abstract fun hasOrbAttachment(): Boolean
     protected abstract fun ownsOrbEvent(windowId: Int): Boolean
     protected abstract fun permanentOrbRequested(): Boolean
@@ -229,10 +231,6 @@ abstract class WaLockscreenService : AccessibilityService(), DisplayManager.Disp
         if (readinessChanged) scans.offerScan(WaSource.CONTENT)
         else geometryChanged()
     }
-
-    protected fun entranceAllowed(expectedEpisode: Long): Boolean =
-        episode.owns(expectedEpisode) && scans.scene == WaLockscreenScene.MAIN &&
-            checkState(WaSource.ENTRANCE) && ambient?.hasWindow != true
 
     private fun startAmbientObservation(enabled: Boolean) {
         WaAmbientCapture.start(ambientProduct, session, enabled)

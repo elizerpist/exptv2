@@ -66,10 +66,10 @@ void main() {
         .split('private fun animatorsEnabled(')
         .first;
     expect(show, contains('widget.obtain('));
-    expect(show, contains('!canEnter()'));
+    expect(show, contains('entrance.reserve('));
     expect(
       show.indexOf('wm.addView('),
-      greaterThan(show.indexOf('!canEnter()')),
+      greaterThan(show.indexOf('entrance.reserve(')),
     );
     expect(
       show.indexOf('host.startListening()'),
@@ -77,6 +77,28 @@ void main() {
     );
     expect(show, isNot(contains('updateAppWidgetOptions(')));
     expect(window.split('fun hide(').last, contains('widget.discard()'));
+  });
+
+  test('first positive alpha requires a fresh, owner-bound scan', () {
+    final service = File('$wa/WaLockscreenService.kt').readAsStringSync();
+    final window = File('$wa/WaOrbWindow.kt').readAsStringSync();
+    expect(service, isNot(contains('entranceAllowed(')));
+    ordered(scan, '++scanId', 'scan?.cancel()');
+    ordered(scan, 'host.checkState(WaSource.ADD_RECHECK)', 'WaEntrance(');
+    ordered(window, 'frame.visual.alpha = 0f', 'wm.addView(');
+    final resume = window.split('fun resumeEntrance(').last;
+    ordered(resume, 'grant.begin(owner)', 'startEntrance(this)');
+    final alpha = window.split('override fun setAlpha(').last;
+    ordered(alpha, '.take(owner)', 'super.setAlpha(alpha)');
+    ordered(alpha, 'super.setAlpha(alpha)', 'WaStage.FIRST_NONZERO');
+    expect(window.split('WaStage.FIRST_NONZERO'), hasLength(2));
+
+    final child = File('$wa/WaSurfaceChild.kt').readAsStringSync();
+    final pending = child.split('fun embedPending(').last;
+    ordered(pending, 'setTouchableRegion(Region())', 'embed()');
+    ordered(window, 'child.embedPending()', 'frame.drawReady = true');
+    ordered(alpha, 'WaStage.FIRST_NONZERO', 'FLAG_NOT_TOUCHABLE.inv()');
+    ordered(alpha, 'WaStage.FIRST_NONZERO', 'child?.enableTouch()');
   });
 
   test('only an opening DISPLAY can join a checked SCREEN_ON before add', () {
@@ -155,7 +177,10 @@ void main() {
     expect(batch, contains('wakeRefresh.offer('));
     expect(withdrawal, contains('wakeRefresh.cancel()'));
     expect(scan, contains('wakeRefresh.cancel()'));
-    expect(scan, contains('window == null && episode.entranceAdmitted'));
+    expect(
+      scan,
+      contains('window == null && adding == null && episode.entranceAdmitted'),
+    );
     expect(scan, contains('checkState(WaSource.ADD_RECHECK)'));
   });
 

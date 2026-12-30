@@ -3,6 +3,7 @@ package tk.zwander.lockscreenwidgets.services
 import android.content.Intent
 import com.fluvi.app.widget.orb.HeaderOrbBinding
 import com.fluvi.wa.WaAmbientMaterial
+import com.fluvi.wa.WaEntrance
 import com.fluvi.wa.WaHideReason
 import com.fluvi.wa.WaLockscreenService
 import com.fluvi.wa.WaOrbWindow
@@ -34,6 +35,8 @@ class Accessibility : WaLockscreenService() {
 
     override fun orbOwner() = orb.owner
 
+    override fun addingOrb() = orb.addingOwner
+
     override fun hasOrbAttachment() = orb.hasAttachment
 
     override fun ownsOrbEvent(windowId: Int) = orb.ownsEvent(windowId)
@@ -56,12 +59,23 @@ class Accessibility : WaLockscreenService() {
         orb.prepareWidget(session, episode, id, info, binding.sizeDp())
     }
 
-    override fun showOrb(episode: Long, animate: Boolean): Boolean {
-        val id = binding.readyId() ?: return false
-        val info = binding.binding(id) ?: return false
+    override fun showOrb(entrance: WaEntrance, animate: Boolean): Boolean {
+        val authority = binding.authority
+        val id = binding.readyId()
+        val info = try {
+            id?.let(binding::binding)
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (id == null || info == null) {
+            orb.rejectContent(entrance)
+            return false
+        }
         val dp = binding.sizeDp()
-        return orb.show(session, episode, id, info, dp, binding.placement(), animate, binding.style(dp)) {
-            entranceAllowed(episode)
+        val revision = binding.deliveryRevision
+        return orb.show(entrance, id, info, dp, binding.placement(), animate, binding.style(dp)) {
+            binding.authority == authority && binding.readyId() == id &&
+                binding.sizeDp() == dp && binding.deliveryRevision == revision
         }
     }
 

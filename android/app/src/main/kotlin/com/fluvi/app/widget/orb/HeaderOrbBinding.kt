@@ -171,6 +171,8 @@ internal class HeaderOrbBinding private constructor(private val context: Context
     private data class Delivery(val revision: Long, val owner: Authority?, val sizePx: Int?)
     @Volatile private var delivery = Delivery(0, null, null)
 
+    internal val deliveryRevision get() = delivery.revision
+
     fun widgetRevision(dp: Int): Long? {
         if (permanentOrbEnabled) return null
         val expected = OrbWidgetDisplayDimensions.shortSidePx(context, WaOrbHost.options(dp))
