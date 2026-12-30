@@ -34,4 +34,4 @@ dependencies {
     testImplementation("org.mockito:mockito-core:5.14.2")
 }
 
-apply(from = rootProject.file("robolectric.gradle.kts"))
+apply(from = file("../robolectric.gradle.kts"))
