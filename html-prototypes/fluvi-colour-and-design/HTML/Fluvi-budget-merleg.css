@@ -43,7 +43,7 @@ svg { width: 24px; height: 24px; display: block; fill: none; stroke: currentColo
   transition: height 310ms cubic-bezier(.2,.8,.2,1);
 }
 .top:has(.expanded[inert]) { --header-height: 228px; }
-.merleg[data-preset="original-tall"] .top:not(:has(.expanded[inert])) {
+.merleg:not([data-layout]) .top:not(:has(.expanded[inert])) {
   --header-height: calc(100dvh - var(--fluvi-nav-safe-height) - var(--ledger-preview-height, 175px) - env(safe-area-inset-top, 0px));
 }
 .merleg[data-skin="hybrid"] .top { isolation: isolate; }
@@ -117,6 +117,9 @@ svg { width: 24px; height: 24px; display: block; fill: none; stroke: currentColo
 .legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
 .legend b { font-weight: 600; }
 .mind-calendar { padding: 5px 0 12px; }
+.merleg:not([data-layout]) .mind-calendar { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.merleg:not([data-layout]) .calendar-grid { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+.merleg:not([data-layout]) .calendar-day { min-height: 0; }
 .week, .calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0, 1fr)); gap: 4px; }
 .week { margin-bottom: 5px; text-align: center; color: var(--muted); font-size: 11px; }
 .calendar-day { border-radius: 6px; min-height: 38px; display: grid; padding: 2px 4px 3px; background: var(--score-background); }
@@ -180,9 +183,9 @@ svg { width: 24px; height: 24px; display: block; fill: none; stroke: currentColo
 .annual-plot-title b { font-size: 17px; letter-spacing: -.025em; }
 .annual-plot-title > span { font-size: 10px; color: var(--muted); }
 .bar-plot .annual-comparison-value { font-weight: 800; paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
-.merleg:is([data-mode="balance"],[data-mode="mind"],[data-skin="hybrid"]) :is(.top,#merleg-mode) { display: flex; flex-direction: column; }
-.merleg:is([data-mode="balance"],[data-mode="mind"],[data-skin="hybrid"]) :is(.app-bar,.mode-strip,.headline) { flex: none; }
-.merleg:is([data-mode="balance"],[data-mode="mind"],[data-skin="hybrid"]) :is(#merleg-mode,.expanded) { flex: 1; min-height: 0; }
+.merleg:is(:not([data-layout]),[data-mode="balance"],[data-mode="mind"],[data-skin="hybrid"]) :is(.top,#merleg-mode) { display: flex; flex-direction: column; }
+.merleg:is(:not([data-layout]),[data-mode="balance"],[data-mode="mind"],[data-skin="hybrid"]) :is(.app-bar,.mode-strip,.headline) { flex: none; }
+.merleg:is(:not([data-layout]),[data-mode="balance"],[data-mode="mind"],[data-skin="hybrid"]) :is(#merleg-mode,.expanded) { flex: 1; min-height: 0; }
 .balance-summary { position: relative; flex: 0 0 79px; margin-bottom: 8px; border-bottom: 1px solid var(--rule); }
 .balance-bars { display: grid; gap: 5px; font-size: 14px; }
 .balance-bars > div { display: flex; align-items: center; gap: 6px; padding-left: 9px; }
@@ -343,12 +346,15 @@ svg { width: 24px; height: 24px; display: block; fill: none; stroke: currentColo
 }
 .ledger-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0 3px; }
 .ledger-heading h2 { padding: 0; }
+.ledger-heading-copy { min-width: 0; }
+.transaction-count { margin-top: 3px; color: var(--muted); font-size: 12px; }
 .ledger-heading button { width: 32px; height: 32px; }
 .ledger-heading button svg { width: 19px; height: 19px; }
 .ledger input { width: 100%; padding: 6px 9px; margin: 4px 0; border: 1px solid var(--rule); border-radius: 6px; background: white; font-size: 13px; }
 /* List contents must not increase the panel's minimum height. */
 .transactions { flex: 1; contain: size; min-height: 54px; overflow-y: auto; overscroll-behavior-y: contain; align-content: start; grid-auto-rows: max-content; list-style: none; margin: 0; padding: 0; }
-.merleg[data-preset="original-tall"] .transactions { min-height: 0; }
+.merleg:not([data-layout]) .transactions { min-height: 0; }
+.merleg:not([data-layout]):has(.expanded:not([inert])) .transactions { flex-grow: 0; }
 .transaction { display: grid; align-items: center; grid-template-columns: 57px 34px minmax(0, 1fr) auto; gap: 7px; min-height: 41px; border-bottom: 1px solid #e8e1da; }
 .transaction:last-child { border-bottom-color: transparent; }
 .transaction time { font-size: 12px; color: var(--muted); }
@@ -541,9 +547,17 @@ svg { width: 24px; height: 24px; display: block; fill: none; stroke: currentColo
   position: absolute; width: 54%; aspect-ratio: auto; inset: 42.2% auto auto 50%; transform: translate(-50%,-50%);
   background: transparent; pointer-events: none;
 }
-.merleg[data-skin="hybrid"][data-mode="budget"] .expanded-content,
-.merleg[data-skin="hybrid"] .distribution { display: flex; flex-direction: column; }
-.merleg[data-skin="hybrid"] :is(.distribution,.distribution-body) { flex: 1; }
+.merleg:is(:not([data-layout]),[data-skin="hybrid"])[data-mode="budget"] .expanded-content,
+.merleg:is(:not([data-layout]),[data-skin="hybrid"]) .distribution { display: flex; flex-direction: column; }
+.merleg:is(:not([data-layout]),[data-skin="hybrid"]) :is(.distribution,.distribution-body) { flex: 1; }
+.merleg:not([data-layout]) .distribution { min-height: 0; }
+.merleg:not([data-layout]) .distribution-body { min-height: 0; container-type: size; grid-template-rows: minmax(0, 1fr); }
+.merleg:not([data-layout]) .donut { width: min(100%, 190px, 100cqh); }
+.merleg:not([data-layout]) .donut strong { font-size: clamp(10px, 10cqh, 15px); }
+.merleg:not([data-layout]) .donut span { font-size: clamp(9px, 8cqh, 12px); }
+.merleg:not([data-layout]) .legend { min-height: 0; align-self: stretch; align-content: space-evenly; }
+.merleg:not([data-layout]) .budget-legend-item { padding-block: clamp(0px, 1cqh, 3px); font-size: clamp(10px, 8cqh, 12px); }
+.merleg:not([data-layout]) .legend .partner-arrow { height: min(24px, 16cqh); }
 .merleg[data-skin="hybrid"] .partition-track { background: #dce4f1; }
 
 :root:has(.merleg[data-layout="hybrid-panels"]) { scrollbar-width: none; }

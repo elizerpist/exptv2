@@ -1080,6 +1080,7 @@
     const group = income ? (view?.income ?? period.income) : view?.expenses;
     const matching = (group ?? []).filter(item => `${item.category.name} ${item.label}`.toLocaleLowerCase("hu").includes(query));
     const rows = matching;
+    $("transaction-count").textContent = `${format.format(rows.length)} tétel`;
     const totals = view?.totals ?? period.totals;
     const total = mode === "budget" && !income ? budgetTotals[periodKey] : totals?.[direction];
     $("month-total").textContent = total === undefined ? "—" : money(total);
@@ -1126,7 +1127,7 @@
   if (hybrid || !$("merleg").hasAttribute("data-layout")) {
     document.querySelector(".summary-pill").before(document.querySelector(".ledger-tabs"));
   }
-  if (design?.id === "original-tall") {
+  if (!$("merleg").hasAttribute("data-layout")) {
     const ledger = document.querySelector(".ledger");
     new ResizeObserver(() => {
       const height = document.querySelector(".ledger-heading").getBoundingClientRect().bottom - ledger.getBoundingClientRect().top;

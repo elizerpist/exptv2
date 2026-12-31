@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mérleg · Budget</title>
   <link rel="stylesheet" href="Fluvi-budget-metrics.css">
-  <link rel="stylesheet" href="Fluvi-budget-merleg.css?v=embedded-scroll-20261231">
+  <link rel="stylesheet" href="Fluvi-budget-merleg.css?v=expanded-reference-20270101">
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -202,7 +202,10 @@
         <button type="button" data-ledger="expense" aria-pressed="true"><svg class="direction-icon" aria-hidden="true"><use href="#direction-arrow"/></svg>Kiadás</button>
       </div>
       <div class="ledger-heading">
-        <h2 id="items-title">Legutóbbi tételek</h2>
+        <div class="ledger-heading-copy">
+          <h2 id="items-title">Legutóbbi tételek</h2>
+          <p class="transaction-count" id="transaction-count" role="status"></p>
+        </div>
         <button type="button" class="icon-button" id="open-search" aria-label="Keresés a tételekben" aria-controls="search-items" aria-expanded="false"><svg aria-hidden="true"><use href="#search"/></svg></button>
       </div>
       <input id="search-items" type="search" placeholder="Keresés a tételekben" aria-label="Keresés a tételekben" hidden>
@@ -252,6 +255,6 @@
   <script src="Fluvi-layout-designs.js?v=tall-header-20261231"></script>
   <script src="Fluvi-budget-merleg-daily.js"></script>
   <script src="Fluvi-mind-clock.js?v=mind-heatmap-clock-20261231"></script>
-  <script src="Fluvi-budget-merleg.js?v=transaction-scroll-20261231"></script>
+  <script src="Fluvi-budget-merleg.js?v=expanded-reference-20270101"></script>
 </body>
 </html>
