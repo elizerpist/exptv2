@@ -1,0 +1,1377 @@
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const format = new Intl.NumberFormat("hu-HU", {useGrouping:"always"});
+  const money = amount => `${format.format(amount)} Ft`;
+  const previewParams = new URLSearchParams(location.search);
+  const layoutDesigns = window.fluviLayoutDesigns;
+  const design = layoutDesigns.find(previewParams.get("layout") ?? "original");
+  const requestedLayout = design?.layout ?? design?.id;
+  const hybrid = layoutDesigns.isHybrid(requestedLayout);
+  const centeredCategories = hybrid || design?.id === "original";
+  const separatePanels = requestedLayout === "hybrid-panels";
+  const demo = window.fluviBudgetDemo;
+  const coral = "#f36553";
+  const emerald = "#008d73";
+  const amber = "#f6ae22";
+
+  const shopping = {key:"shopping", name:"Vásárlás", icon:"bag", share:7, tone:coral, slice:"#92dfc7"};
+  const home = {key:"home", name:"Lakhatás", icon:"house", share:42, tone:emerald, slice:"#008b73"};
+  const utility = {key:"utilities", name:"Rezsi", icon:"bolt", share:23, tone:amber, slice:"#ffc754"};
+  const transport = {key:"transport", name:"Közlekedés", icon:"bus", share:5, tone:coral, slice:"#668278"};
+  const grocery = {key:"grocery", name:"Élelmiszer", icon:"bowl", share:13, tone:emerald, slice:"#f77865"};
+  const other = {name:"Egyéb", share:10, slice:"#d9d4ce"};
+  const categories = [shopping, home, utility, transport, grocery];
+  if (hybrid) {
+    const transit = window.fluviHeaderData.categories.find(entry => entry.id === "color_14").color;
+    for (const category of categories) {
+      const tone = demo.categories.find(entry => entry.key === category.key)?.color ?? transit;
+      category.tone = tone;
+      category.slice = tone;
+    }
+    other.slice = "#9daace";
+  }
+  const distribution = [home, utility, grocery, shopping, transport, other];
+  const budgetTotals = {day:21650,month:621800,year:7461600,sum:9842000};
+  const monthlyAllocations = new Map(categories.map(category => {
+    const example = demo.categories.find(item => item.name === category.name);
+    return [category, {color:category.slice,share:category.share,actual:example?.actual ?? 31000,limit:example?.limit ?? 45000}];
+  }));
+  const namedExpenses = [...monthlyAllocations.values()].reduce((total,item) => total+item.actual,0);
+  monthlyAllocations.set(other,{color:other.slice,share:other.share,actual:budgetTotals.month-namedExpenses,limit:85000});
+  const budgetShares = {
+    day:{shopping:18,home:12,utilities:8,transport:15,grocery:37},
+    year:{shopping:9,home:40,utilities:21,transport:8,grocery:14},
+    sum:{shopping:10,home:38,utilities:19,transport:7,grocery:15}
+  };
+  const budgetAllocations = {month:monthlyAllocations};
+  for (const [period,shares] of Object.entries(budgetShares)) {
+    const total = budgetTotals[period];
+    let remainingAmount = total;
+    let remainingShare = 100;
+    const allocations = new Map();
+    for (const category of categories) {
+      const share = shares[category.key];
+      const actual = Math.round(total*share/100);
+      const monthly = monthlyAllocations.get(category);
+      allocations.set(category,{color:monthly.color,share,actual,limit:Math.ceil(actual*monthly.limit/monthly.actual)});
+      remainingAmount -= actual;
+      remainingShare -= share;
+    }
+    const monthlyOther = monthlyAllocations.get(other);
+    allocations.set(other,{color:other.slice,share:remainingShare,actual:remainingAmount,
+      limit:Math.ceil(remainingAmount*monthlyOther.limit/monthlyOther.actual)});
+    budgetAllocations[period] = allocations;
+  }
+  const entries = {
+    expense:[
+      {day:31, category:grocery, label:"Napi bevásárlás", amount:18450, icon:"basket", tone:coral},
+      {day:29, category:home, label:"Lakbér", amount:210000},
+      {day:28, category:utility, label:"Villanyszámla", amount:27600},
+      {day:25, category:transport, label:"Havi bérlet", amount:9500},
+      {day:24, category:grocery, label:"Bevásárlás", amount:12980},
+      {day:22, category:shopping, label:"Ruha", amount:24900},
+      {day:20, category:utility, label:"Gázszámla", amount:14300},
+      {day:18, category:home, label:"Közös költség", amount:36000}
+    ],
+    income:[
+      {day:28, category:{name:"Egyéb bevétel", icon:"plus", tone:emerald}, label:"Fluvi demo ghost", amount:25000},
+      {day:10, category:{name:"Fizetés", icon:"plus", tone:emerald}, label:"Havi munkabér", amount:698000}
+    ]
+  };
+  const dining = {name:"Étkezés", icon:"bowl", tone:coral};
+  const health = {name:"Egészség", icon:"plus", tone:coral};
+  const monthlyViews = {
+    budget:{title:"Havi kiadás", expenses:entries.expense},
+    mind:{title:"Havi pontszám", score:80, caption:"Tudatos költés", expenses:[
+      entries.expense[0],
+      {day:29,category:transport,label:"Bérlet, tömegközlekedés",amount:9500},
+      {day:27,category:{...dining,name:"Vendéglátás"},label:"Ebéd a városban",amount:6290},
+      {day:26,category:shopping,label:"Ruházat, kiegészítők",amount:24990},
+      {day:24,category:{name:"Szórakozás",icon:"list",tone:coral},label:"Mozi",amount:4800},
+      {day:22,category:health,label:"Gyógyszertár",amount:7890},
+      {day:19,category:home,label:"Rezsi (áram, víz)",amount:32650}
+    ]},
+    balance:{title:"Havi egyenleg", amount:`+${money(101200)}`, expenses:[
+      entries.expense[0],
+      {day:30,category:dining,label:"Ebéd, kávé",amount:6190},
+      {day:29,category:transport,label:"Bérlet, tömegközlekedés",amount:9500},
+      {day:28,category:home,label:"Közös költség",amount:47800,tone:coral},
+      {day:27,category:health,label:"Gyógyszertár",amount:5290},
+      {day:26,category:{name:"Sport",icon:"trend",tone:coral},label:"Edzőterem bérlet",amount:12900},
+      {day:25,category:{name:"Oktatás",icon:"list",tone:coral},label:"Online kurzus",amount:8990},
+      {day:24,category:{name:"Egyéb",icon:"bag",tone:coral},label:"Apró kiadás",amount:3200}
+    ]}
+  };
+  const periods = {
+    day:{title:"Napi",views:{budget:{},mind:{},balance:{}}},
+    month:{title:"Havi",views:monthlyViews,income:entries.income,totals:{income:723000,expense:budgetTotals.month}},
+    year:{title:"Éves",views:{budget:{},mind:{},balance:{title:"Éves nettó",amount:`+${money(1214400)}`}}},
+    sum:{title:"Összesített",views:{budget:{},mind:{score:78,caption:"Tudatos költés hosszú távon"},balance:{amount:`+${money(1625000)}`}}}
+  };
+  const metricNames = {budget:"kiadás",mind:"pontszám",balance:"egyenleg"};
+  const dailyBalance = window.fluviMerlegDailyBalance;
+  const [credit, food, commute] = dailyBalance.events;
+  const dailyExpense = -food.amount - commute.amount;
+  Object.assign(periods.day.views.balance, {
+    title:"Napi nettó", amount:`+${money(credit.amount - dailyExpense)}`, caption:"2026. május 15.",
+    totals:{income:credit.amount,expense:dailyExpense},
+    income:[{day:15,time:"09:00",category:{name:"Bevétel",icon:"plus",tone:emerald},label:"Demo jóváírás",amount:credit.amount}],
+    expenses:[
+      {day:15,time:"12:00",category:grocery,label:"Napi bevásárlás",amount:-food.amount,icon:"basket",tone:coral},
+      {day:15,time:"18:00",category:transport,label:"Utazás",amount:-commute.amount}
+    ]
+  });
+
+  let selected = home;
+  let partnerView = false;
+  let direction = "expense";
+  let expanded = true;
+  let mode = "budget";
+  const periodPicker = $("summary-period");
+  const currentAllocations = () => budgetAllocations[periodPicker.value];
+  const svgNS = "http://www.w3.org/2000/svg";
+  const element = (tag, className = "", text = "") => {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+  function icon(id) {
+    const svg = document.createElementNS(svgNS, "svg");
+    const use = document.createElementNS(svgNS, "use");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", `#${id}`);
+    svg.append(use);
+    return svg;
+  }
+
+  const scores = [72,76,68,81,88,92,85,77,63,69,74,80,86,90,87,82,78,71,66,73,76,84,79,58,62,70,75,83,68,72,80];
+  function dayColor(score) {
+    const tint = score < 62 ? "#ff9280" : score < 70 ? "#ffd388" : "#27cba2";
+    const strength = score < 70 ? 50 : 23 + (score - 70) * 1.65;
+    return `color-mix(in srgb, ${tint} ${strength}%, #f9f8f2)`;
+  }
+  for (const [index, score] of scores.entries()) {
+    const day = element("div", "calendar-day");
+    day.style.setProperty("--score-background", dayColor(score));
+    day.setAttribute("aria-label", `Május ${index + 1}.: ${score} pont`);
+    day.append(element("small", "", `${index + 1}.`));
+    $("mind-days").append(day);
+  }
+
+  const year = 2026;
+  const dates = Array.from({length:365}, (_, index) => {
+    const date = new Date(Date.UTC(year,0,index+1));
+    const variation = Math.round(8*Math.sin(index*.14) + 4*Math.sin(index*1.72));
+    const score = date.getUTCMonth() === 4 ? scores[date.getUTCDate()-1] : scores[(17*index)%scores.length] + variation + 4;
+    return {date,score:Math.min(100,Math.max(0,score))};
+  });
+  periods.year.views.mind.score = Math.round(dates.reduce((sum,day) => sum + day.score,0)/dates.length);
+  periods.year.views.mind.caption = "Következetes költési szokások";
+  const yearOffset = (dates[0].date.getUTCDay()+6)%7;
+  const calendar = [...Array(yearOffset).fill(null),...dates];
+  const shortDate = new Intl.DateTimeFormat("hu-HU", {month:"short",day:"numeric",timeZone:"UTC"});
+  const monthNames = ["JAN","FEB","MÁR","ÁPR","MÁJ","JÚN","JÚL","AUG","SZE","OKT","NOV","DEC"];
+  for (const days of [calendar.slice(0,26*7),calendar.slice(26*7)]) {
+    const strip = element("div", "year-strip");
+    strip.style.setProperty("--columns", Math.ceil(days.length/7));
+    const populated = days.filter(Boolean);
+    const range = `${shortDate.format(populated[0].date)} – ${shortDate.format(populated.at(-1).date)}`;
+    strip.setAttribute("role", "img");
+    strip.setAttribute("aria-label", `${range}, ${populated.length} nap mintaértékei. A sorok hétfőtől vasárnapig futnak.`);
+    const months = new Map();
+    for (let start=0; start<days.length; start+=7) {
+      const week = days.slice(start,start+7);
+      const month = week.at(-1).date.getUTCMonth();
+      if (!months.has(month)) months.set(month,[]);
+      months.get(month).push(week);
+    }
+    for (const [month,weeks] of months) {
+      const group = element("div", "year-month");
+      group.style.setProperty("--weeks", weeks.length);
+      const grid = element("div", "year-cells");
+      for (const day of weeks.flat()) {
+        const cell = element("i", "year-cell");
+        if (day) {
+          cell.dataset.date = day.date.toISOString().slice(0,10);
+          cell.title = `${shortDate.format(day.date)} · ${day.score} pont`;
+          cell.style.setProperty("--day-color", dayColor(day.score));
+        }
+        grid.append(cell);
+      }
+      group.append(element("h3","",monthNames[month]),grid);
+      strip.append(group);
+    }
+    $("mind-year-strips").append(strip);
+  }
+
+  const balanceChart = $("balance-chart");
+  const balanceMonth = 4;
+  const dailyClosingBalances = [0,8500,16300,11800,16800,24200,23100,26400,32900,42600,41100,
+    52200,51200,57200,62400,65300,69000,64600,71900,68000,71800,71900,
+    87100,83000,86400,90600,92600,99500,98000,98900,101200];
+  function drawBalance() {
+    const width = balanceChart.clientWidth;
+    const height = balanceChart.clientHeight;
+    if (!width || height < 60) return;
+    balanceChart.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    balanceChart.replaceChildren();
+    const svg = (tag, attrs, parent = balanceChart) => {
+      const node = document.createElementNS(svgNS, tag);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+      parent.append(node);
+      return node;
+    };
+    const label = (value, x, y, attrs = {}) => {
+      svg("text", {x,y,...attrs}).textContent = value;
+    };
+    const left = 60;
+    const right = width - 5;
+    const top = 26;
+    const bottom = height - 23;
+    const points = dailyClosingBalances.map((value, index) => [
+      left + (right-left) * index / (dailyClosingBalances.length-1),
+      bottom - (bottom-top) * value / 120000
+    ]);
+    const [markerX, markerY] = points[14];
+    const end = points.at(-1);
+    let path = `M${points[0].join(" ")}`;
+    for (let index = 1; index < points.length; index += 1) {
+      const previous = points[index - 1];
+      const point = points[index];
+      const middleX = (previous[0] + point[0]) / 2;
+      path += ` C${middleX} ${previous[1]} ${middleX} ${point[1]} ${point.join(" ")}`;
+    }
+    const gradient = svg("linearGradient", {id:"balance-fill",x1:"0%",y1:"0%",x2:"0%",y2:"100%"}, svg("defs", {}));
+    svg("stop", {"stop-color":"#4bc6a5","stop-opacity":.41}, gradient);
+    svg("stop", {offset:1,"stop-color":"#7adfca","stop-opacity":.14}, gradient);
+    svg("path", {d:`${path} L${right} ${bottom} H${left} Z`,fill:"url(#balance-fill)"});
+    svg("path", {d:`M${left} ${top}V${bottom}H${right}`,fill:"none",stroke:"#59635f","stroke-dasharray":"1.5 2"});
+    for (const [index, value] of ["+120 000","+80 000","+40 000","0 Ft"].entries()) {
+      const y = top + (bottom-top)*index/3;
+      svg("path", {d:`M${left-4} ${y}H${left}`,stroke:"#59635f"});
+      label(value, left-7, y+4, {"text-anchor":"end"});
+    }
+    svg("path", {d:path,fill:"none",stroke:emerald,"stroke-width":2.6});
+    svg("path", {d:`M${markerX} ${markerY} V${bottom}`,stroke:emerald});
+    svg("circle", {cx:markerX,cy:markerY,r:4,fill:emerald,stroke:"#fff"});
+    svg("circle", {cx:end[0],cy:end[1],r:3.7,fill:emerald});
+    svg("rect", {x:markerX-37,y:markerY-40,width:74,height:29,rx:6,fill:"#ccefe3"});
+    label("máj. 15.", markerX, markerY-29, {"text-anchor":"middle",class:"balance-tooltip"});
+    label("+62 400 Ft", markerX, markerY-17, {"text-anchor":"middle",class:"balance-tooltip"});
+    label("1.",left,bottom+17,{"text-anchor":"middle"});
+    label("15.",markerX,bottom+17,{"text-anchor":"middle"});
+    label("31.",right,bottom+17,{"text-anchor":"end"});
+  }
+  new ResizeObserver(drawMonthlyBalanceChart).observe(balanceChart);
+
+  const annualExpenses = [548000,582000,645000,701000,621800,598000,647000,598000,685000,570000,682000,583800];
+  const annualNet = [62000,178000,-30000,-85000,101200,148000,95000,230000,-108000,168000,272000,183200];
+  const annualIncome = annualExpenses.map((amount,index) => amount + annualNet[index]);
+  const sum = values => values.reduce((total, value) => total + value, 0);
+  const runningTotals = values => {
+    let total = 0;
+    return values.map(value => total += value);
+  };
+  const balanceHistory = [
+    {expense:3650000, net:450000},
+    {expense:4096000, monthlyNet:[-85000,-35000,12000,-70000,-15000,-40000,-25000,18000,-50000,32000,-38000,46000]},
+    {expense:5223120, monthlyNet:[45000,90000,120000,-15000,100000,85000,110000,145000,50000,85000,130000,155000]},
+    {expense:5969280, monthlyNet:[45000,63000,-31000,41000,76000,28000,95000,105000,-22000,54000,116000,80000]},
+    {expense:sum(annualExpenses), monthlyNet:annualNet}
+  ].map(({expense,monthlyNet,net = sum(monthlyNet)},index,array) => ({
+    year:year-array.length+index+1,expense,income:expense+net,net,monthlyNet
+  }));
+  const yearlyNet = balanceHistory.map(entry => entry.net);
+  const cumulative = runningTotals(yearlyNet);
+  const annualRecent = [
+    {...entries.expense[0],month:12,day:12},
+    {month:12,day:10,category:dining,label:"Ebéd, kávé",amount:6190},
+    {month:12,day:5,category:transport,label:"Bérlet, tömegközlekedés",amount:9500}
+  ];
+  Object.assign(periods.year.views.balance,{totals:{income:sum(annualIncome),expense:sum(annualExpenses)},expenses:annualRecent});
+  Object.assign(periods.year.views.mind,{
+    totals:periods.year.views.balance.totals,
+    expenses:[
+      {month:12,day:20,category:shopping,label:"Elektronikai üzlet",amount:421990},
+      {month:12,day:5,category:home,label:"Lakbér",amount:260000},
+      {month:12,day:3,category:grocery,label:"Élelmiszerbolt",amount:24860}
+    ]
+  });
+  Object.assign(periods.sum.views.balance,{
+    title:"Összesített nettó", amount:`+${money(cumulative.at(-1))}`,
+    totals:{income:sum(balanceHistory.map(entry => entry.income)),expense:sum(balanceHistory.map(entry => entry.expense))},
+    expenses:annualRecent
+  });
+
+  const signedMoney = value => `${value < 0 ? "−" : value > 0 ? "+" : ""}${money(Math.abs(value))}`;
+  const toDailyResults = (month, balances) => balances.map((closing,index) => ({
+    date:new Date(Date.UTC(year,month,index+1)),
+    value:closing-(balances[index-1] ?? 0)
+  }));
+  const monthlyDailyResults = toDailyResults(balanceMonth,dailyClosingBalances);
+  const monthlyChartTitles = ["Egyenleg alakulása","Napi nettó","Bevételek és kiadások alakulása","Egyenleg az átlaghoz képest"];
+  let monthlyChartPage = 0;
+
+  function monthlyCashFlows() {
+    const sharedVolume = periods.month.totals.expense - sum(monthlyDailyResults.map(day => Math.max(0,-day.value)));
+    const totalWeight = sum(mayDailyCosts.slice(1));
+    let weight = 0;
+    let income = 0;
+    let expense = 0;
+    return monthlyDailyResults.map(({value},index) => {
+      if (index > 0) weight += mayDailyCosts[index];
+      income += Math.max(0,value);
+      expense += Math.max(0,-value);
+      const shared = Math.round(sharedVolume*weight/totalWeight);
+      return {income:income+shared,expense:expense+shared};
+    });
+  }
+
+  function drawMonthlyComparison(width,height,cashFlows) {
+    const historyAverage = Math.round(sum(annualNet.slice(balanceMonth-3,balanceMonth))/3);
+    const flows = cashFlows ? monthlyCashFlows() : [];
+    const rows = cashFlows ? [
+      {label:"Bevétel (kumulált)",values:flows.map(day => day.income),color:emerald},
+      {label:"Kiadás (kumulált)",values:flows.map(day => day.expense),color:coral}
+    ] : [
+      {label:"Május (aktuális)",values:dailyClosingBalances,color:emerald},
+      {label:"3 havi átlag",values:dailyClosingBalances.map((_,index) =>
+        Math.round(historyAverage*index/(dailyClosingBalances.length-1))),color:"#7d8580",dashed:true}
+    ];
+    const ticks = cashFlows ? [0,200000,400000,600000,800000] : [0,40000,80000,120000];
+    const left = 60;
+    const right = width-74;
+    const top = 36;
+    const bottom = height-22;
+    const x = index => left + (right-left)*index/(dailyClosingBalances.length-1);
+    const y = value => bottom - (bottom-top)*value/ticks.at(-1);
+    const chart = balanceChart;
+    chart.replaceChildren();
+    chart.setAttribute("viewBox",`0 0 ${width} ${height}`);
+    const svg = (tag,attrs,content) => {
+      const node = document.createElementNS(svgNS,tag);
+      for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+      if (content !== undefined) node.textContent = content;
+      chart.append(node);
+      return node;
+    };
+    const label = (value,px,py,attrs = {}) => svg("text",{x:px,y:py,...attrs},value);
+    svg("path",{d:`M${left} ${top}V${bottom}H${right}`,stroke:"#819089","stroke-dasharray":"2 2"});
+    for (const tick of ticks) {
+      const baseline = y(tick);
+      svg("path",{d:`M${left-4} ${baseline}H${left}`,stroke:"#819089"});
+      label(tick ? format.format(tick) : "0 Ft",left-7,baseline+4,{"text-anchor":"end"});
+    }
+    for (const [index,day] of [[0,"1."],[14,"15."],[30,"31."]]) label(day,x(index),bottom+16,{"text-anchor":"middle"});
+    for (const [index,{values,color,label:name,dashed}] of rows.entries()) {
+      const legendY = 10 + index*14;
+      const legendStyle = dashed ? {"stroke-dasharray":"4 3"} : {};
+      svg("path",{d:`M${left} ${legendY}h16`,stroke:color,"stroke-width":2,...legendStyle});
+      label(name,left+22,legendY+3,{class:"balance-legend-label"});
+      const line = values.map((value,point) => `${point ? "L" : "M"}${x(point)} ${y(value)}`).join(" ");
+      if (!cashFlows && !dashed) svg("path",{d:`${line}V${bottom}H${left}Z`,fill:"#bce8da","fill-opacity":.65});
+      svg("path",{d:line,fill:"none",stroke:color,"stroke-width":2.4,...legendStyle});
+      const end = values.at(-1);
+      const endY = y(end);
+      svg("circle",{cx:right,cy:endY,r:3.5,fill:color});
+      const amount = cashFlows ? money(end) : signedMoney(end);
+      const labelX = cashFlows ? right-6 : right+7;
+      const labelY = endY+(cashFlows ? (index ? 18 : -6) : 4);
+      label(amount,labelX,labelY,{"text-anchor":cashFlows ? "end" : "start",class:"balance-comparison-value",style:`fill:${color}`});
+    }
+    const endA = rows[0].values.at(-1);
+    const endB = rows[1].values.at(-1);
+    const difference = signedMoney(endA-endB);
+    if (cashFlows) {
+      const edge = right+6;
+      svg("path",{d:`M${edge} ${y(endA)}h3V${y(endB)}h-3`,stroke:"#59635f",fill:"none"});
+      label(difference,edge+7,(y(endA)+y(endB))/2+4,{class:"balance-comparison-value"});
+    } else {
+      const badgeWidth = 94;
+      const badgeX = width-badgeWidth-3;
+      svg("rect",{x:badgeX,y:1,width:badgeWidth,height:27,rx:5,fill:"#ccefe3"});
+      label(difference,badgeX+badgeWidth/2,12,{"text-anchor":"middle",class:"balance-tooltip"});
+      label("eltérés",badgeX+badgeWidth/2,23,{"text-anchor":"middle",class:"balance-legend-label"});
+    }
+    return `${signedMoney(endA-endB)} eltérés`;
+  }
+
+  function drawMonthlyBalanceChart() {
+    const {clientWidth:width,clientHeight:height} = balanceChart;
+    if (!width || height < 60) return;
+    if (monthlyChartPage === 0) {
+      balanceChart.setAttribute("aria-label","A májusi egyenleg 0 forintról 101 200 forintra nőtt.");
+      drawBalance();
+    } else if (monthlyChartPage === 1) {
+      const values = monthlyDailyResults.map(day => day.value);
+      const limit = Math.ceil(Math.max(...values.map(Math.abs))/10000)*10000;
+      drawColumns(balanceChart,{
+        labels:values.map((_,index) => [0,14,30].includes(index) ? `${index+1}.` : ""),
+        series:[{values,color:emerald}],ticks:[-limit,-limit/2,0,limit/2,limit],net:true,
+        annotation:{index:14,caption:"máj. 15.",value:values[14]}
+      });
+      balanceChart.setAttribute("aria-label","Napi nettó egyenlegek május 1-től 31-ig");
+    } else {
+      const difference = drawMonthlyComparison(width,height,monthlyChartPage === 2);
+      balanceChart.setAttribute("aria-label",`${monthlyChartTitles[monthlyChartPage]} · ${difference}`);
+    }
+  }
+
+  function mountMonthlyBalanceChart() {
+    const button = $("balance-month-chart-switch");
+    function showPage(offset) {
+      monthlyChartPage = (monthlyChartPage+offset+monthlyChartTitles.length)%monthlyChartTitles.length;
+      const next = monthlyChartTitles[(monthlyChartPage+1)%monthlyChartTitles.length];
+      $("balance-chart-title").textContent = monthlyChartTitles[monthlyChartPage];
+      button.setAttribute("aria-label",`${monthlyChartTitles[monthlyChartPage]}. Váltás erre: ${next}`);
+      drawMonthlyBalanceChart();
+    }
+    button.addEventListener("click",() => showPage(1));
+    button.addEventListener("keydown",event => {
+      const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      showPage(offset);
+    });
+    showPage(0);
+  }
+
+  function sampleAnnualDailyResults() {
+    return annualNet.flatMap((monthlyNet,month) => {
+      if (month === balanceMonth) return monthlyDailyResults;
+      const days = new Date(Date.UTC(year,month+1,0)).getUTCDate();
+      const fluctuation = day => 22000*Math.sin(day*.71+month) + 8500*Math.sin(day*1.45-month*.33);
+      const first = fluctuation(0);
+      const last = fluctuation(days);
+      // Remove the drift in each sample month so the closing balance matches the annual bars.
+      const balances = Array.from({length:days},(_,index) => {
+        const progress = (index+1)/days;
+        const drift = first+(last-first)*progress;
+        return Math.round(monthlyNet*progress+fluctuation(index+1)-drift);
+      });
+      return toDailyResults(month,balances);
+    });
+  }
+
+  function mountBalanceSummary(scope,{totals,prior,comparison,priorLabel,average,divisor,unit,dailyResults}) {
+    const {income,expense} = totals;
+    const net = income - expense;
+    const summary = $(`balance-${scope}-summary`);
+    const overview = summary.firstElementChild;
+    summary.append($("balance-summary-pages").content.cloneNode(true));
+    const pages = [overview,...summary.querySelectorAll("[data-summary-page]")];
+    for (const page of pages.slice(1)) page.id = `balance-${scope}-${page.dataset.summaryPage}`;
+    const fields = new Map();
+    for (const field of summary.querySelectorAll("[data-summary-field]")) {
+      const name = field.dataset.summaryField;
+      field.id = `balance-${scope}-${name}`;
+      fields.set(name,field);
+    }
+    const renderValue = (name, value, favorable = 0) => {
+      const target = fields.get(name);
+      target.textContent = value;
+      if (favorable !== 0) target.classList.add(favorable > 0 ? "balance-value-positive" : "balance-value-negative");
+    };
+
+    renderValue("comparison",comparison);
+    const percent = new Intl.NumberFormat("hu-HU",{style:"percent",minimumFractionDigits:1,maximumFractionDigits:1});
+    for (const [kind,direction] of [["income",1],["expense",-1]]) {
+      const delta = totals[kind] - prior[kind];
+      const trend = delta < 0 ? "↓ " : delta > 0 ? "↑ " : "";
+      const rate = prior[kind] ? `${trend}${percent.format(Math.abs(delta)/prior[kind])}` : "—";
+      renderValue(`${kind}-rate`,rate,delta*direction);
+      renderValue(`${kind}-change`,signedMoney(delta),delta*direction);
+    }
+
+    renderValue("average-title",average);
+    renderValue("average-income",money(Math.round(income/divisor)));
+    renderValue("average-expense",money(Math.round(expense/divisor)));
+    renderValue("average-net",`${signedMoney(Math.round(net/divisor))} / ${unit}`,net);
+
+    const best = dailyResults.reduce((best,day) => day.value > best.value ? day : best);
+    const worst = dailyResults.reduce((worst,day) => day.value < worst.value ? day : worst);
+    for (const [kind,{date,value}] of [["best",best],["worst",worst]]) {
+      const time = fields.get(`${kind}-date`);
+      time.textContent = shortDate.format(date);
+      time.dateTime = date.toISOString().slice(0,10);
+      renderValue(`${kind}-value`,signedMoney(value),value);
+    }
+
+    const button = summary.querySelector(".balance-summary-switch");
+    const labels = ["Bevétel és kiadás",priorLabel,average,"Szélső napok"];
+    button.id = scope === "month" ? "balance-month-switch" : "balance-year-summary-switch";
+    button.setAttribute("aria-controls",pages.map(page => page.id).join(" "));
+    let active = 0;
+    let enabled = true;
+    function render() {
+      const index = enabled ? active : 0;
+      pages.forEach((page,pageIndex) => {
+        page.hidden = pageIndex !== index;
+      });
+      const next = labels[(index+1)%pages.length];
+      button.hidden = !enabled;
+      button.setAttribute("aria-label",`${labels[index]}, ${index+1}/${pages.length}. Váltás erre: ${next}`);
+      button.title = button.getAttribute("aria-label");
+      button.setAttribute("aria-describedby",pages[index].id);
+    }
+    function showPage(offset) {
+      active = (active+offset+pages.length)%pages.length;
+      render();
+    }
+    button.addEventListener("click",() => showPage(1));
+    button.addEventListener("keydown",event => {
+      const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      showPage(offset);
+    });
+    render();
+    return value => {
+      if (enabled === value) return;
+      enabled = value;
+      render();
+    };
+  }
+
+  const signedShort = value => {
+    const n = Math.abs(value);
+    const sign = value < 0 ? "−" : value > 0 ? "+" : "";
+    const number = new Intl.NumberFormat("hu-HU", {maximumFractionDigits:2});
+    return n >= 1000000 ? `${sign}${number.format(n/1000000)} M` : `${sign}${number.format(n/1000)} e`;
+  };
+
+  function makeBalancePlot(chart,{labels,ticks,net = false,tickLabel,yAxisLabels = true,gridLines = true,right = 377}) {
+    chart.replaceChildren();
+    const height = chart.clientHeight >= 100 ? chart.clientHeight : 148;
+    chart.setAttribute("viewBox",`0 0 382 ${height}`);
+    const left = yAxisLabels ? 60 : 8;
+    const top = 14;
+    const bottom = height-21;
+    const min = ticks[0];
+    const max = ticks.at(-1);
+    const y = value => bottom - (bottom-top)*(value-min)/(max-min);
+    const size = (right-left)/labels.length;
+    const x = index => left + size*(index+.5);
+    const node = (tag, attrs, content) => {
+      const shape = document.createElementNS(svgNS,tag);
+      for (const [key,value] of Object.entries(attrs)) shape.setAttribute(key,value);
+      if (content !== undefined) shape.textContent = content;
+      chart.append(shape);
+      return shape;
+    };
+    if (gridLines) node("path",{d:`M${left} ${top}V${bottom}`,stroke:"#9caaa2"});
+    for (const tick of ticks) {
+      const baseline = y(tick);
+      if (gridLines) node("path",{d:`M${left-3} ${baseline}H${right}`,stroke:tick === 0 ? "#66726c" : "#dcded8"});
+      if (yAxisLabels) {
+        const label = tickLabel ? tickLabel(tick) : net && tick ? `${signedShort(tick)} Ft` : money(tick);
+        node("text",{x:left-6,y:baseline+3,"text-anchor":"end"},label);
+      }
+    }
+    for (const [index,label] of labels.entries()) {
+      if (label) node("text",{x:x(index),y:bottom+15,"text-anchor":"middle"},label);
+    }
+    return {x,y,size,bottom,node};
+  }
+
+  function drawColumns(chart,{labels,series,ticks,line,annotation,net = false,barTitle = money,tickLabel,yAxisLabels,gridLines,valueLabel = signedShort}) {
+    const {x,y,size,node} = makeBalancePlot(chart,{labels,ticks,net,tickLabel,yAxisLabels,gridLines});
+    if (line) {
+      const path = line.map((value,index) => `${index ? "L" : "M"}${x(index)} ${y(value)}`).join(" ");
+      node("path",{d:`${path} L${x(line.length-1)} ${y(0)} H${x(0)} Z`,fill:"#ccefe3","fill-opacity":.72});
+      node("path",{d:path,stroke:emerald,fill:"none","stroke-width":2.5});
+      line.forEach((value,index) => {
+        node("circle",{cx:x(index),cy:y(value),r:3.7,fill:"white",stroke:emerald,"stroke-width":1.8});
+        node("text",{x:x(index),y:y(value)-8,"text-anchor":"middle","font-weight":800},signedShort(value));
+      });
+    } else {
+      const barWidth = size * .72 / series.length;
+      for (const [column,{values,color}] of series.entries()) {
+        for (const [index,value] of values.entries()) {
+          if (value === 0) continue;
+          const end = y(value);
+          const zero = y(0);
+          const bar = node("rect",{x:x(index)+(column-series.length/2)*barWidth+1,y:Math.min(zero,end),
+            width:barWidth-2,height:Math.abs(zero-end),rx:1.6,fill:value < 0 ? coral : color});
+          const title = document.createElementNS(svgNS,"title");
+          title.textContent = barTitle(value,index,column);
+          bar.append(title);
+          if (annotation === "each") node("text",{x:x(index),y:end+(value < 0 ? 11 : -4),"text-anchor":"middle","font-weight":800},valueLabel(value));
+        }
+      }
+    }
+    if (annotation && annotation !== "each") {
+      const {index,caption,value} = annotation;
+      const cx = x(index);
+      const cy = y(value);
+      const box = Math.max(0,cy-36);
+      node("path",{d:`M${cx} ${box+26}V${cy}`,stroke:emerald});
+      node("rect",{x:cx-36,y:box,width:72,height:26,rx:5,fill:"#ccefe3"});
+      node("text",{x:cx,y:box+10,"text-anchor":"middle"},caption);
+      node("text",{x:cx,y:box+21,"text-anchor":"middle","font-weight":800},net ? `+${money(value)}` : money(value));
+    }
+  }
+
+  let mindDay = 15;
+  const alternateMind = {day:false,month:false,year:false,sum:false};
+  const balanceChartPage = {year:0,sum:0};
+  const dailyHours = [0,0,0,0,0,0,300,800,850,0,650,850,2450,1200,450,0,1250,2200,1400,3000,1700,900,450,0];
+  const dayFormat = new Intl.DateTimeFormat("hu-HU", {year:"numeric",month:"long",day:"numeric",timeZone:"UTC"});
+  const sampleWeek = [74,82,77,68,80,85,79];
+  const mindDayScore = day => sampleWeek[day-11] ?? scores[day-1];
+  const mayHourlyCosts = scores.map((_,index) => dailyHours.map(amount =>
+    Math.round(amount*(1+.19*Math.sin((index+1-15)*.71)))
+  ));
+  // Place the larger sample expenses on three days to reconcile the hourly and monthly totals.
+  const remainingSpending = budgetTotals.month - sum(mayHourlyCosts.map(sum));
+  const earlyMonthExpense = Math.round(remainingSpending*.2);
+  const midMonthExpense = Math.round(remainingSpending*.3);
+  mayHourlyCosts[8][13] += earlyMonthExpense;
+  mayHourlyCosts[18][10] += midMonthExpense;
+  mayHourlyCosts[25][18] += remainingSpending - earlyMonthExpense - midMonthExpense;
+  const mayDailyCosts = mayHourlyCosts.map(sum);
+  const hourlyCosts = () => mayHourlyCosts[mindDay-1];
+  const spendingTicks = (max,unit) => {
+    const step = Math.max(unit,Math.ceil(max/(4*unit))*unit);
+    return [0,step,2*step,3*step,4*step];
+  };
+  function drawMindRhythm(chart,{values,labels,unit,caption,barTitle}) {
+    const max = Math.max(...values);
+    const peak = values.indexOf(max);
+    drawColumns(chart,{
+      labels,series:[{values,color:emerald}],ticks:spendingTicks(max,unit),barTitle,
+      yAxisLabels:false,gridLines:false,
+      annotation:{index:peak,caption:caption(peak),value:max}
+    });
+  }
+
+  function drawMindHours(values = hourlyCosts()) {
+    drawMindRhythm($("mind-day-bars"),{
+      values,unit:1000,caption:hour=>`${hour}:00`,
+      labels:values.map((_,hour) => hour%4 === 0 || hour === 23 ? `${hour}` : ""),
+      barTitle:(value,hour)=>`${hour}:00 · ${money(value)}`
+    });
+  }
+
+  function drawMindClock(values) {
+    const peak = Math.max(...values);
+    const hours = values.map((amount,hour) => ({
+      hour,
+      color:amount ? dayColor(100-Math.round(50*amount/peak)) : "var(--mind-clock-empty)",
+      label:`${String(hour).padStart(2,"0")}:00–${String(hour+1).padStart(2,"0")}:00 · ${money(amount)}`
+    }));
+    const date = dayFormat.format(new Date(Date.UTC(year,4,mindDay)));
+    window.fluviMindClock.render($("mind-day-clock"),hours,
+      `${date} · Óránkénti költési hőtérkép. A nagyobb kiadás melegebb színt kap. ${hours.map(hour => hour.label).join("; ")}`);
+  }
+
+  function drawMindMonth() {
+    const values = mayDailyCosts;
+    const dateLabel = index => shortDate.format(new Date(Date.UTC(year,4,index+1)));
+    drawMindRhythm($("mind-month-bars"),{
+      values,unit:5000,caption:dateLabel,
+      labels:values.map((_,index) => {
+        const day = index+1;
+        return day === 1 || day === values.length || (day%5 === 0 && day < values.length-1) ? `${day}.` : "";
+      }),
+      barTitle:(value,index) => `${dateLabel(index)} · ${money(value)}`
+    });
+  }
+
+  function drawMindDay() {
+    const values = hourlyCosts();
+    const total = sum(values);
+    const score = mindDayScore(mindDay);
+    Object.assign(periods.day.views.mind,{
+      score, caption:score >= 85 ? "Tudatosan tervezett nap" : score >= 74 ? "Kiegyensúlyozott költés" : "Ma érdemes átnézni a kiadásokat", totals:{expense:total},
+      expenses:[{...entries.expense[0],day:mindDay,amount:total}]
+    });
+    $("mind-day-back").disabled = mindDay === 1;
+    $("mind-day-next").disabled = mindDay === 31;
+    drawMindHours(values);
+    drawMindClock(values);
+  }
+
+  function selectMindDay(day) {
+    mindDay = Math.max(1,Math.min(31,day));
+    drawMindDay();
+    renderView();
+  }
+
+  const mindYears = [2024,2025,2026];
+  const mindSumCosts = year => annualExpenses.map(value => Math.round(value * ({2024:.7,2025:.8,2026:1}[year])));
+  const monthScore = (year,index) => scores[(index*3+year)%scores.length];
+  function scoreCard(label, score, amount) {
+    const card = element("div","month-score");
+    card.style.background = dayColor(score);
+    card.append(element("b","",label),element("span","",`${score} / 100`),element("strong","",money(amount)));
+    return card;
+  }
+  function drawMindCards() {
+    $("mind-year-cards").replaceChildren(...annualExpenses.map((amount,index) =>
+      scoreCard(monthNames[index],monthScore(year,index),amount)));
+    $("mind-sum-cards").replaceChildren(...mindYears.map(cardYear => {
+      const score = Math.round(sum(monthNames.map((_,index) => monthScore(cardYear,index))) / monthNames.length);
+      return scoreCard(String(cardYear),score,sum(mindSumCosts(cardYear)));
+    }));
+  }
+  function drawMindMatrix() {
+    const table = $("mind-month-matrix");
+    const header = table.createTHead().insertRow();
+    header.append(element("td"));
+    for (const month of monthNames) {
+      const item = element("th","",month[0]);
+      item.scope = "col";
+      item.setAttribute("aria-label",month);
+      header.append(item);
+    }
+    const body = table.createTBody();
+    for (const year of mindYears) {
+      const row = body.insertRow();
+      const date = element("th","",String(year));
+      date.scope = "row";
+      row.append(date);
+      monthNames.forEach((month,index) => {
+        const score = monthScore(year,index);
+        const cell = row.insertCell();
+        const tile = element("i");
+        cell.setAttribute("aria-label",`${score} pont`);
+        cell.title = `${year} · ${month} · ${score} pont`;
+        tile.style.setProperty("--score-background",dayColor(score));
+        cell.append(tile);
+      });
+    }
+  }
+  Object.assign(periods.sum.views.mind,{
+    totals:{expense:sum(mindYears.flatMap(mindSumCosts))},expenses:annualRecent
+  });
+
+  function renderMindVariant(period) {
+    const alternate = alternateMind[period];
+    const views = {
+      day:["Óránkénti hőtérkép","Költési ritmus","mind-day-clock","mind-day-bars","Költési ritmus"],
+      month:["Napi pontszámok","Költési ritmus","mind-month-calendar","mind-month-bars","Költési ritmus"],
+      year:[`Napi pontszámok · ${year}`,"Havi kártyák","mind-year-calendar","mind-year-cards","Havi kártyák"],
+      sum:["Havi átlagpontszámok","Évkártyák","mind-sum-history","mind-sum-cards","Évkártyák"]
+    };
+    const [mainTitle, alternateTitle, mainId, alternateId, alternateLabel] = views[period];
+    const next = alternate ? (period === "year" ? "Hőtérkép" : mainTitle) : alternateLabel;
+    const button = $(`mind-${period}-switch`);
+    button.querySelector("span").textContent = next;
+    button.setAttribute("aria-pressed",String(alternate));
+    button.setAttribute("aria-label",`Váltás erre: ${next}`);
+    $(`mind-${period}-title`).textContent = alternate ? alternateTitle : mainTitle;
+    $(mainId).toggleAttribute("hidden",alternate);
+    $(alternateId).toggleAttribute("hidden",!alternate);
+    if (period === "day" && alternate) drawMindHours();
+    if (period === "month" && alternate) drawMindMonth();
+  }
+
+  function renderMindScale(daily) {
+    const scale = $("mind-score-scale");
+    scale.hidden = mode !== "mind";
+    if (daily) {
+      const {score} = periods.day.views.mind;
+      scale.setAttribute("aria-label",`Napi pontszám: ${score} a 100-ból`);
+    } else {
+      scale.setAttribute("aria-label","Mind-pontszámskála 0-tól 100-ig");
+    }
+  }
+
+  const monthlyBalanceLabels = monthNames.map(name => name[0]);
+  const yearlyBalanceLabels = balanceHistory.map(entry => String(entry.year));
+  const wholePercent = new Intl.NumberFormat("hu-HU",{style:"percent",maximumFractionDigits:0});
+  const tenthPercent = new Intl.NumberFormat("hu-HU",{style:"percent",maximumFractionDigits:1});
+
+  function drawNetRatio(chart,labels,net,income,ticks,month) {
+    const values = net.map((amount,index) => amount/income[index]);
+    drawColumns(chart,{
+      labels,series:[{values,color:emerald}],ticks,annotation:"each",
+      tickLabel:value => wholePercent.format(value),
+      valueLabel:value => (month ? wholePercent : tenthPercent).format(value),
+      barTitle:(value,index) => `${month ? monthNames[index] : labels[index]} · ${tenthPercent.format(value)}`
+    });
+  }
+
+  function drawAnnualComparison(chart) {
+    const previous = balanceHistory.slice(-4,-1).map(entry => runningTotals(entry.monthlyNet));
+    const reference = annualNet.map((_,index) => Math.round(sum(previous.map(values=>values[index]))/previous.length));
+    const labels = ["",...monthlyBalanceLabels];
+    const {x,y,bottom,node} = makeBalancePlot(chart,{
+      labels,ticks:[0,300000,600000,900000,1200000,1500000],net:true,right:315
+    });
+    const actualValues = [0,...runningTotals(annualNet)];
+    const path = values => values.map((value,index) => `${index ? "L" : "M"}${x(index)} ${y(value)}`).join(" ");
+    const actualPath = path(actualValues);
+    node("path",{d:`${actualPath}V${bottom}H${x(0)}Z`,fill:"#ccefe3","fill-opacity":.65});
+    for (const {values,color,dashed} of [
+      {values:[0,...reference],color:"#75837b",dashed:true},
+      {values:actualValues,color:emerald,dashed:false}
+    ]) {
+      node("path",{d:path(values),fill:"none",stroke:color,"stroke-width":dashed ? 1.8 : 2.5,
+        "stroke-dasharray":dashed ? "4 3" : "none"});
+      const lastX = x(values.length-1);
+      const final = values.at(-1);
+      const lastY = y(final);
+      node("circle",{cx:lastX,cy:lastY,r:3.4,fill:color});
+      node("text",{x:lastX+7,y:lastY+3,class:"annual-comparison-value",style:`fill:${color}`},`${signedShort(final)} Ft`);
+    }
+  }
+
+  function drawYearlyWaterfall(chart) {
+    const labels = [...yearlyBalanceLabels,"Összesen"];
+    const {x,y,size,node} = makeBalancePlot(chart,{
+      labels,net:true,ticks:[0,500000,1000000,1500000,2000000,2500000,3000000,3500000]
+    });
+    const barWidth = size*.57;
+    const total = cumulative.at(-1);
+    const steps = yearlyNet.map((value,index) => ({value,start:cumulative[index-1] ?? 0,end:cumulative[index]}));
+    steps.push({value:total,start:0,end:total});
+    for (const [index,{value,start,end}] of steps.entries()) {
+      if (index < steps.length-1) {
+        node("path",{d:`M${x(index)+barWidth/2} ${y(end)}H${x(index+1)-barWidth/2}`,
+          stroke:"#889c92","stroke-dasharray":"3 3"});
+      }
+      const last = index === steps.length-1;
+      const top = y(Math.max(start,end));
+      const bar = node("rect",{x:x(index)-barWidth/2,y:top,width:barWidth,
+        height:Math.abs(y(end)-y(start)),rx:2,fill:last ? "#005c4c" : value < 0 ? coral : emerald});
+      const title = document.createElementNS(svgNS,"title");
+      title.textContent = `${labels[index]} · ${signedMoney(value)}`;
+      bar.append(title);
+      node("text",{x:x(index),y:top-4,"text-anchor":"middle",class:"annual-comparison-value"},signedShort(value));
+    }
+  }
+
+  const balanceCharts = {
+    year:[
+      {title:"Havi bevétel és kiadás",legend:"Bevétel / Kiadás",draw:chart=>drawColumns(chart,{
+        labels:monthlyBalanceLabels,series:[{values:annualIncome,color:emerald},{values:annualExpenses,color:coral}],
+        ticks:[0,200000,400000,600000,800000,1000000]
+      })},
+      {title:"Havi nettó",draw:chart=>drawColumns(chart,{
+        labels:monthlyBalanceLabels,series:[{values:annualNet,color:emerald}],net:true,
+        ticks:[-200000,-100000,0,100000,200000,300000],annotation:{index:4,caption:"MÁJ",value:annualNet[4]}
+      })},
+      {title:"Havi nettóarány (%)",draw:chart=>
+        drawNetRatio(chart,monthlyBalanceLabels,annualNet,annualIncome,[-.3,-.2,-.1,0,.1,.2,.3,.4],true)},
+      {title:"Kumulált egyenleg",legend:`${year} / 3 év átlaga`,
+        description:"Év eleje óta kumulált egyenleg az előző három év azonos hónapjainak átlagához képest.",
+        draw:drawAnnualComparison},
+      {title:"Negyedéves nettó",draw:chart=>drawColumns(chart,{
+        labels:["Q1","Q2","Q3","Q4"],net:true,annotation:"each",
+        series:[{values:[0,3,6,9].map(start=>sum(annualNet.slice(start,start+3))),color:emerald}],
+        ticks:[0,200000,400000,600000,800000]
+      })}
+    ],
+    sum:[
+      {title:"Éves nettó egyenlegek",draw:chart=>drawColumns(chart,{
+        labels:yearlyBalanceLabels,series:[{values:yearlyNet,color:emerald}],net:true,annotation:"each",
+        ticks:[-500000,0,500000,1000000,1500000]
+      })},
+      {title:"Összesített egyenleg alakulása",draw:chart=>drawColumns(chart,{
+        labels:yearlyBalanceLabels,line:cumulative,ticks:[0,500000,1000000,1500000,2000000,2500000,3000000,3500000],net:true
+      })},
+      {title:"Éves bevétel és kiadás",legend:"Bevétel / Kiadás",draw:chart=>drawColumns(chart,{
+        labels:yearlyBalanceLabels,series:[{values:balanceHistory.map(entry=>entry.income),color:emerald},
+          {values:balanceHistory.map(entry=>entry.expense),color:coral}],
+        ticks:[0,2000000,4000000,6000000,8000000,10000000],
+        barTitle:(value,index,column)=>`${balanceHistory[index].year} · ${column ? "Kiadás" : "Bevétel"} · ${money(value)}`
+      })},
+      {title:"Éves nettóarány (%)",draw:chart=>
+        drawNetRatio(chart,yearlyBalanceLabels,yearlyNet,balanceHistory.map(entry=>entry.income),[-.1,-.05,0,.05,.1,.15,.2,.25],false)},
+      {title:"Évenkénti vízesés",description:"Az egyes évek hozzájárulása az összesített nettóhoz.",draw:drawYearlyWaterfall}
+    ]
+  };
+
+  function drawBalancePeriod(period) {
+    const allYears = period === "sum";
+    const view = periods[period].views.balance;
+    $("balance-year-income").textContent = money(view.totals.income);
+    $("balance-year-expense").textContent = money(view.totals.expense);
+    const netTotal = view.totals.income - view.totals.expense;
+    const remaining = $("balance-year-gap");
+    remaining.textContent = signedShort(netTotal);
+    remaining.title = `${netTotal >= 0 ? "+" : "−"}${money(Math.abs(netTotal))}`;
+    $("balance-income-caption").textContent = allYears ? "Összes bevétel" : "Éves bevétel";
+    $("balance-expense-caption").textContent = allYears ? "Összes kiadás" : "Éves kiadás";
+    const totals = $("balance-year-totals");
+    totals.style.setProperty("--expense-share", `${Math.min(100,100*view.totals.expense/view.totals.income)}%`);
+    const pages = balanceCharts[period];
+    const active = balanceChartPage[period];
+    const {title,legend,description,draw} = pages[active];
+    $("balance-year-title").textContent = title;
+    $("balance-year-legend").textContent = legend ?? "";
+    $("balance-year-legend").hidden = !legend;
+    const toggle = $("balance-year-switch");
+    toggle.setAttribute("aria-label", `${title}, ${active+1}/${pages.length}. Váltás erre: ${pages[(active+1)%pages.length].title}`);
+    const chart = $("balance-year-bars");
+    chart.setAttribute("aria-label",description ?? title);
+    draw(chart);
+  }
+
+  const categoryButtons = $("category-buttons");
+  function centerCategory() {
+    const center = categories.indexOf(selected);
+    const order = categories.map((_,slot) => categories[(center + slot + categories.length - 2) % categories.length].button);
+    if (categoryButtons.children[2] === selected.button) return;
+
+    const focused = document.activeElement;
+    const width = categoryButtons.clientWidth;
+    const animate = width > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const previousX = animate ? order.map(button => button.getBoundingClientRect().left) : [];
+    for (const button of order) for (const animation of button.getAnimations()) animation.cancel();
+    categoryButtons.replaceChildren(...order);
+    if (categoryButtons.contains(focused)) focused.focus({preventScroll:true});
+
+    if (animate) {
+      const offsets = order.map((button,index) => previousX[index] - button.getBoundingClientRect().left);
+      order.forEach((button,index) => {
+        const offset = offsets[index];
+        const frames = Math.abs(offset) > width * .55
+          ? [{opacity:0},{opacity:1}]
+          : [{transform:`translateX(${offset}px)`},{transform:"translateX(0)"}];
+        button.animate(frames,{duration:220,easing:"ease-out"});
+      });
+    }
+  }
+
+  function choose(category) {
+    selected = category;
+    renderHeadline();
+    for (const item of categories) item.button.setAttribute("aria-pressed", String(item === selected));
+    if (centeredCategories) centerCategory();
+    drawDistribution();
+  }
+
+  for (const category of categories) {
+    const button = element("button", "category");
+    button.type = "button";
+    button.style.setProperty("--tone", category.tone);
+    const ring = element("span", "category-ring");
+    const core = element("span");
+    core.append(icon(category.icon));
+    ring.append(core);
+    button.append(ring, element("span", "", category.name));
+    button.addEventListener("click", () => choose(category));
+    categoryButtons.append(button);
+    category.button = button;
+  }
+
+  const partnerBack = $("merleg-partner-back");
+  function setPartnerView(open) {
+    partnerView = open;
+    drawDistribution();
+    (open ? partnerBack : $("merleg-legend").querySelector(".partner-arrow")).focus();
+  }
+
+  function drawExplodedDonut(chart, segments) {
+    const surface = document.createElementNS(svgNS,"svg");
+    surface.setAttribute("class","budget-donut-depth");
+    surface.setAttribute("viewBox","0 0 170 135");
+    surface.setAttribute("aria-hidden","true");
+    function shape(tag, attrs, parent = surface) {
+      const node = document.createElementNS(svgNS,tag);
+      for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+      parent.append(node);
+      return node;
+    }
+
+    const definitions = shape("defs",{});
+    const shadow = shape("radialGradient",{id:"merleg-donut-shadow"},definitions);
+    shape("stop",{"stop-color":"#27395e","stop-opacity":.2},shadow);
+    shape("stop",{offset:"100%","stop-color":"#27395e","stop-opacity":0},shadow);
+    shape("ellipse",{cx:85,cy:115,rx:75,ry:17,fill:"url(#merleg-donut-shadow)",stroke:"none"});
+
+    const slices = segments.map(({color,start,share,active},index) => {
+      const arc = `merleg-donut-arc-${index}`;
+      const highlight = `merleg-donut-light-${index}`;
+      const tilt = .75;
+      const angle = 2 * Math.PI * (start + share / 2) / 100 - Math.PI / 2;
+      const spread = active ? 9 : 6;
+      shape("circle",{
+        id:arc,r:54,fill:"none","stroke-width":28,"stroke-linecap":"butt",pathLength:100,
+        "stroke-dasharray":`${share} ${100-share}`,"stroke-dashoffset":-start
+      },definitions);
+      const gradient = shape("linearGradient",{id:highlight,x1:"8%",y1:"3%",x2:"85%",y2:"100%"},definitions);
+      shape("stop",{"stop-color":`color-mix(in srgb,${color} 68%,white)`},gradient);
+      shape("stop",{offset:"58%","stop-color":color},gradient);
+      shape("stop",{offset:"100%","stop-color":`color-mix(in srgb,${color} 80%,#243963)`},gradient);
+      return {arc,highlight,color,tilt,x:85 + spread * Math.cos(angle),y:57 + spread * tilt * Math.sin(angle)};
+    });
+
+    // Build the sides from back to front before drawing the lit top faces.
+    for (let depth = 11; depth >= 0; depth--) {
+      for (const slice of slices) {
+        const stroke = depth > 0 ? `color-mix(in srgb,${slice.color} 66%,#172449)` : `url(#${slice.highlight})`;
+        shape("use",{
+          href:`#${slice.arc}`,stroke,transform:`translate(${slice.x} ${slice.y + depth}) scale(1 ${slice.tilt}) rotate(-90)`
+        });
+      }
+    }
+    chart.querySelector(".budget-donut-depth")?.remove();
+    chart.prepend(surface);
+  }
+
+  function drawDistribution() {
+    const host = $("merleg-legend");
+    const chart = $("merleg-donut");
+    const allocations = currentAllocations();
+    const total = partnerView ? allocations.get(selected).actual : budgetTotals[periodPicker.value];
+    const parts = partnerView ? demo.partnerBreakdown(selected.key,total,selected.slice) : distribution;
+    partnerBack.hidden = !partnerView;
+    $("distribution-title").textContent = partnerView ? `${selected.name} · Partnerek` : "Kiadások megoszlása";
+    chart.querySelector("strong").textContent = money(total);
+    chart.setAttribute("aria-label",`${money(total)} összesen, ${partnerView ? "partnerek" : "kategóriák"} szerinti bontásban`);
+    let cursor = 0;
+    const segments = [];
+    host.replaceChildren();
+    for (const part of parts) {
+      const {color,share} = partnerView ? part : allocations.get(part);
+      segments.push({color,start:cursor,share,active:part === selected});
+      cursor += share;
+      const row = element("div","budget-legend-row");
+      row.style.setProperty("--tone",color);
+      const item = element(part.key ? "button" : "div","budget-legend-item");
+      if (part.key) {
+        item.type = "button";
+        item.setAttribute("aria-pressed",String(part === selected));
+        item.addEventListener("click",() => {
+          choose(part);
+          host.querySelector('[aria-pressed="true"]').focus();
+        });
+      } else if (partnerView) item.title = `${part.name} · ${money(part.amount)}`;
+      item.append(element("i"),element("span","",part.name),element("b","",demo.spendShare(share)));
+      if (partnerView) item.append(element("small","",money(part.amount)));
+      row.append(item);
+      if (part === selected) row.append(demo.partnerArrow(part.name,() => setPartnerView(true)));
+      host.append(row);
+    }
+    if (hybrid) drawExplodedDonut(chart,segments);
+    else chart.style.background = `conic-gradient(${segments.map(({color,start,share}) => `${color} ${start}% ${start + share}%`).join(", ")})`;
+  }
+  partnerBack.addEventListener("click",() => setPartnerView(false));
+
+  function renderBudgetPeriod() {
+    const allocations = currentAllocations();
+    for (const category of categories) {
+      category.button.style.setProperty("--progress",`${allocations.get(category).share}%`);
+    }
+    choose(selected);
+  }
+
+  function stepCategory(offset) {
+    const index = (categories.indexOf(selected) + offset + categories.length) % categories.length;
+    choose(categories[index]);
+  }
+  $("previous-category").addEventListener("click", () => stepCategory(-1));
+  $("next-category").addEventListener("click", () => stepCategory(1));
+
+  const search = $("search-items");
+  const openSearch = $("open-search");
+  function renderLedger() {
+    const income = direction === "income";
+    const periodKey = periodPicker.value;
+    const period = periods[periodKey];
+    const view = period.views[mode];
+    const query = search.value.trim().toLocaleLowerCase("hu");
+    const group = income ? (view?.income ?? period.income) : view?.expenses;
+    const matching = (group ?? []).filter(item => `${item.category.name} ${item.label}`.toLocaleLowerCase("hu").includes(query));
+    const rows = matching;
+    const totals = view?.totals ?? period.totals;
+    const total = mode === "budget" && !income ? budgetTotals[periodKey] : totals?.[direction];
+    $("month-total").textContent = total === undefined ? "—" : money(total);
+    const list = $("merleg-transactions");
+    list.replaceChildren();
+    if (!rows.length) list.append(element("li", "empty", group ? "Nincs találat." : "Ehhez az időtávhoz még nincs tranzakciós mintaadat."));
+    for (const entry of rows) {
+      const row = element("li", "transaction");
+      const date = new Date(Date.UTC(year,(entry.month ?? 5)-1,entry.day));
+      const day = element("time", "", entry.time ?? shortDate.format(date));
+      day.dateTime = date.toISOString().slice(0,10) + (entry.time ? `T${entry.time}` : "");
+      const mark = element("span", "transaction-mark");
+      mark.style.setProperty("--tone", hybrid ? entry.category.tone : entry.tone ?? entry.category.tone);
+      mark.append(icon(entry.icon ?? entry.category.icon));
+      const copy = element("span", "transaction-text");
+      copy.append(element("strong", "", entry.category.name), element("small", "", entry.label));
+      const amount = element("strong", income ? "transaction-amount positive" : "transaction-amount", `${income ? "+" : "−"}${money(entry.amount)}`);
+      row.append(day, mark, copy, amount);
+      list.append(row);
+    }
+  }
+
+  const tabs = [...document.querySelectorAll("[data-ledger]")];
+  for (const button of tabs) button.addEventListener("click", () => {
+    direction = button.dataset.ledger;
+    for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab === button));
+    renderLedger();
+  });
+  openSearch.addEventListener("click", () => {
+    search.hidden = !search.hidden;
+    openSearch.setAttribute("aria-expanded", String(!search.hidden));
+    if (!search.hidden) search.focus();
+    else {
+      search.value = "";
+      renderLedger();
+    }
+  });
+  search.addEventListener("input", renderLedger);
+  const modes = [...document.querySelectorAll("[role=tab][data-mode]")];
+  const compactMode = hybrid || requestedLayout === "brand-icon" || requestedLayout === "headline-icon";
+  const compactSwitch = $("compact-mode-switch");
+  $("merleg").dataset.preset = design?.id ?? "original";
+  if (requestedLayout !== "original" && layoutDesigns.find(requestedLayout)) $("merleg").dataset.layout = requestedLayout;
+  if (hybrid || !$("merleg").hasAttribute("data-layout")) {
+    document.querySelector(".summary-pill").before(document.querySelector(".ledger-tabs"));
+  }
+  if (design?.id === "original-tall") {
+    const ledger = document.querySelector(".ledger");
+    new ResizeObserver(() => {
+      const height = document.querySelector(".ledger-heading").getBoundingClientRect().bottom - ledger.getBoundingClientRect().top;
+      $("merleg").style.setProperty("--ledger-preview-height", `${height}px`);
+    }).observe(ledger);
+  }
+  if ([...periodPicker.options].some(option => option.value === previewParams.get("period"))) {
+    periodPicker.value = previewParams.get("period");
+  }
+  if (hybrid) {
+    $("merleg").dataset.skin = "hybrid";
+    const header = document.querySelector(".top");
+    layoutDesigns.mountHeaderColor(header, $("headline-indicator"), document.querySelector(".headline"));
+    document.querySelector(".settings-icon").hidden = true;
+    $("merleg-mode").setAttribute("role", "region");
+    if (separatePanels) {
+      const headingRow = document.querySelector(".ledger-heading");
+      header.before(header.querySelector(".app-bar"));
+      header.append($("merleg-toggle"));
+      const logCard = element("div", "ledger-log-card");
+      headingRow.before(logCard);
+      logCard.append(headingRow, search, $("merleg-transactions"));
+    }
+  }
+  if (compactMode) {
+    modes[0].parentElement.hidden = true;
+    compactSwitch.hidden = false;
+    if (requestedLayout === "headline-icon") document.querySelector(".headline").append(compactSwitch);
+  }
+  const panels = [...document.querySelectorAll("[data-mode-details]")];
+  const activePanel = () => panels.find(panel => panel.dataset.modeDetails === mode && panel.dataset.periodDetails.split(" ").includes(periodPicker.value));
+
+  function renderHeadline() {
+    const period = periodPicker.value;
+    const range = periods[period];
+    const view = range.views[mode];
+    let amount = view.amount;
+    let caption = view.caption ?? "Mintaérték";
+    let indicator;
+    if (mode === "mind") {
+      const {score} = view;
+      amount = `${score} / 100`;
+      indicator = {value:score,color:dayColor(score),label:"Mind-pontszám",text:`${score} pont a 100-ból`};
+    } else if (mode === "balance") {
+      const {income,expense} = view.totals ?? range.totals;
+      if (income > 0) {
+        const value = Math.max(0,Math.round(100*(income-expense)/income));
+        const text = `${value}% megtartva`;
+        indicator = {value,color:"var(--green)",label:"A bevételből megtartott hányad",text};
+        caption = view.caption ?? text;
+      }
+    } else {
+      amount = money(budgetTotals[period]);
+      const spent = demo.renderLimitTrack($("merleg-limit-track"),[...currentAllocations().values()]);
+      caption = `${demo.spendShare(spent)} elköltve`;
+      indicator = {value:spent,label:"Elköltött keret",text:caption};
+    }
+
+    if (hybrid) $("merleg").style.setProperty("--header-tone",{budget:selected.tone,mind:"#12b69b",balance:"#3b9df5"}[mode]);
+    $("mode-title").textContent = view.title ?? `${range.title} ${metricNames[mode]}`;
+    $("mode-amount").textContent = amount;
+    $("category-caption").textContent = caption;
+    const meter = $("headline-indicator");
+    meter.hidden = !indicator;
+    if (indicator) {
+      meter.setAttribute("aria-label",indicator.label);
+      meter.setAttribute("aria-valuenow",indicator.value);
+      meter.setAttribute("aria-valuetext",indicator.text);
+      if (mode !== "budget") demo.renderProgressTrack($("merleg-limit-track"),[
+        {value:indicator.value,color:indicator.color,opacity:1}
+      ]);
+    }
+  }
+
+  function renderView() {
+    const period = periodPicker.value;
+    const monthly = period === "month";
+    const panel = activePanel();
+    $("merleg").dataset.period = period;
+    for (const candidate of panels) candidate.hidden = candidate !== panel;
+    $("budget-categories").hidden = mode !== "budget";
+    $("period-empty").hidden = Boolean(panel);
+    const dailyMind = period === "day" && mode === "mind";
+    const daily = period === "day";
+    const day = dailyMind ? mindDay : 15;
+    $("summary-date").hidden = !(monthly || daily || period === "year");
+    $("mind-day-back").hidden = !dailyMind;
+    $("mind-day-next").hidden = !dailyMind;
+    $("summary-date-month").hidden = !(monthly || daily);
+    $("summary-date-month").textContent = daily ? `MÁJ. ${day}.` : "MÁJ";
+    $("summary-date-year").textContent = year;
+    $("summary-date").setAttribute("aria-label",daily ? dayFormat.format(new Date(Date.UTC(year,4,day))) : monthly ? `${year}. május` : String(year));
+    if (mode === "budget") renderBudgetPeriod();
+    else renderHeadline();
+    renderMindScale(dailyMind);
+    if (mode === "mind") renderMindVariant(period);
+    if (mode === "balance" && monthly) drawMonthlyBalanceChart();
+    if (mode === "balance" && (period === "year" || period === "sum")) {
+      setAnnualSummaryEnabled(period === "year");
+      drawBalancePeriod(period);
+    }
+    renderLedger();
+  }
+
+  function selectMode(next) {
+    mode = next;
+    document.title = `Mérleg · ${$(mode+"-tab").textContent}`;
+    $("merleg").dataset.mode = mode;
+    $("merleg-mode").setAttribute("aria-labelledby", compactMode ? "mode-title" : `${mode}-tab`);
+    for (const button of modes) {
+      const active = button.dataset.mode === mode;
+      button.setAttribute("aria-selected", String(active));
+      button.tabIndex = active ? 0 : -1;
+    }
+    if (compactMode) {
+      const activeIndex = modes.findIndex(button => button.dataset.mode === mode);
+      compactSwitch.querySelector("use").setAttribute("href",`#mode-${mode}`);
+      compactSwitch.querySelectorAll(".compact-mode-dots i").forEach((dot,index) => {
+        dot.classList.toggle("active",index === activeIndex);
+      });
+      compactSwitch.setAttribute("aria-label",`${modes[activeIndex].textContent} mód. Koppints vagy húzd oldalra a váltáshoz.`);
+    }
+    renderView();
+  }
+  periodPicker.addEventListener("change", renderView);
+  for (const [direction,offset] of [["back",-1],["next",1]]) {
+    $(`mind-day-${direction}`).addEventListener("click", () => selectMindDay(mindDay+offset));
+  }
+  for (const period of Object.keys(alternateMind)) {
+    const toggle = () => {
+      alternateMind[period] = !alternateMind[period];
+      renderView();
+    };
+    $(`mind-${period}-switch`).addEventListener("click", toggle);
+    $(`mind-${period}-visual`).addEventListener("click", event => {
+      if (!event.target.closest("button")) toggle();
+    });
+  }
+  function stepBalanceChart(offset) {
+    const period = periodPicker.value;
+    const length = balanceCharts[period].length;
+    balanceChartPage[period] = (balanceChartPage[period]+offset+length)%length;
+    drawBalancePeriod(period);
+  }
+  $("balance-year-switch").addEventListener("click", () => stepBalanceChart(1));
+  $("balance-year-switch").addEventListener("keydown",event => {
+    const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    stepBalanceChart(offset);
+  });
+  new ResizeObserver(() => {
+    const period = periodPicker.value;
+    if (mode === "balance" && (period === "year" || period === "sum") && $("balance-year-bars").clientHeight >= 100) drawBalancePeriod(period);
+  }).observe($("balance-year-bars"));
+  const mindPlotObserver = new ResizeObserver(entries => {
+    if (mode !== "mind") return;
+    const period = periodPicker.value;
+    for (const {target,contentRect} of entries) {
+      if (contentRect.height < 100) continue;
+      if (period === "day" && target.id === "mind-day-bars") drawMindHours();
+      if (period === "month" && target.id === "mind-month-bars") drawMindMonth();
+    }
+  });
+  for (const id of ["mind-day-bars","mind-month-bars"]) mindPlotObserver.observe($(id));
+  modes.forEach((button,index) => {
+    button.addEventListener("click", () => selectMode(button.dataset.mode));
+    button.addEventListener("keydown", event => {
+      const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      const next = modes[(index + offset + modes.length) % modes.length];
+      selectMode(next.dataset.mode);
+      next.focus();
+    });
+  });
+  if (compactMode) {
+    const changeMode = offset => {
+      const index = modes.findIndex(button => button.dataset.mode === mode);
+      const next = modes[(index+offset+modes.length)%modes.length];
+      selectMode(next.dataset.mode);
+    };
+    let pointer;
+    let pointerHandled = false;
+    compactSwitch.addEventListener("pointerdown",event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      pointer = {id:event.pointerId,x:event.clientX,y:event.clientY};
+      pointerHandled = false;
+      compactSwitch.setPointerCapture(event.pointerId);
+    });
+    compactSwitch.addEventListener("pointerup",event => {
+      if (pointer?.id !== event.pointerId) return;
+      const deltaX = event.clientX-pointer.x;
+      const deltaY = event.clientY-pointer.y;
+      pointer = undefined;
+      pointerHandled = true;
+      if (Math.abs(deltaX) >= 20 && Math.abs(deltaX) > Math.abs(deltaY)*1.3) {
+        changeMode(deltaX < 0 ? 1 : -1);
+      } else if (Math.hypot(deltaX,deltaY) < 10) {
+        changeMode(1);
+      }
+    });
+    compactSwitch.addEventListener("lostpointercapture",() => { pointer = undefined; });
+    compactSwitch.addEventListener("click",event => {
+      if (!pointerHandled || event.detail === 0) changeMode(1);
+      pointerHandled = false;
+    });
+    compactSwitch.addEventListener("keydown",event => {
+      const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      changeMode(offset);
+    });
+  }
+  const handle = $("merleg-toggle");
+  if (previewParams.get("collapsed") === "1") handle.setAttribute("aria-expanded","false");
+  window.mountBudgetDisclosure(handle, $("merleg-expanded"), value => {
+    expanded = value;
+    renderLedger();
+  });
+  $("nav-analysis").addEventListener("click", () => {
+    if (!expanded) handle.click();
+  });
+  drawMindDay();
+  drawMindCards();
+  drawMindMatrix();
+  dailyBalance.mount(money);
+  const monthlyTotals = periods.month.totals;
+  const previousMonth = balanceMonth-1;
+  $("balance-month-income").textContent = money(monthlyTotals.income);
+  $("balance-month-expense").textContent = money(monthlyTotals.expense);
+  $("balance-month-net").textContent = signedMoney(monthlyTotals.income-monthlyTotals.expense);
+  mountBalanceSummary("month",{
+    totals:monthlyTotals, prior:{income:annualIncome[previousMonth],expense:annualExpenses[previousMonth]},
+    comparison:"Áprilishoz képest", priorLabel:"Előző hónap", average:"Napi átlag",
+    divisor:monthlyDailyResults.length, unit:"nap", dailyResults:monthlyDailyResults
+  });
+  const previousYearBalance = balanceHistory.at(-2);
+  const setAnnualSummaryEnabled = mountBalanceSummary("year",{
+    totals:periods.year.views.balance.totals,
+    prior:previousYearBalance,
+    comparison:`${year-1}-höz képest`, priorLabel:"Előző év", average:"Havi átlag",
+    divisor:annualIncome.length, unit:"hó", dailyResults:sampleAnnualDailyResults()
+  });
+  mountMonthlyBalanceChart();
+  const initialMode = modes.find(button => button.dataset.mode === previewParams.get("mode"));
+  selectMode(initialMode ? initialMode.dataset.mode : mode);
+})();
