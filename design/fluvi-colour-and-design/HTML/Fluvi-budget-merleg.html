@@ -25,12 +25,19 @@
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
     <symbol id="trend" viewBox="0 0 24 24"><path d="m2 18 7-9 5 5 8-11"/></symbol>
     <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M3 22v-1a9 7 0 0 1 18 0v1"/></symbol>
+    <symbol id="mode-mind" viewBox="0 0 24 24"><path d="M12 5a3 3 0 0 0-5.8-1 4 4 0 0 0-2 6 4 4 0 0 0 .4 6.8A4 4 0 0 0 12 19m0-14a3 3 0 0 1 5.8-1 4 4 0 0 1 2 6 4 4 0 0 1-.4 6.8A4 4 0 0 1 12 19V5M7 9a3 3 0 0 0 2 2m8-2a3 3 0 0 1-2 2"/></symbol>
+    <symbol id="mode-balance" viewBox="0 0 24 24"><path d="M12 3v17m-5 1h10M4 7h16M6 7l-4 8h8L6 7Zm12 0-4 8h8l-4-8Z"/></symbol>
+    <symbol id="mode-budget" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-7 0v6"/></symbol>
   </svg>
 
   <main class="merleg" id="merleg" data-mode="budget" data-period="month">
     <header class="top">
       <div class="app-bar">
         <div class="wordmark">mérleg<span aria-hidden="true">.</span></div>
+        <button type="button" class="compact-mode-switch" id="compact-mode-switch" aria-controls="merleg-mode" hidden>
+          <svg aria-hidden="true"><use href="#mode-budget"/></svg>
+          <span class="compact-mode-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
         <button type="button" class="icon-button" id="open-search" aria-label="Keresés a tételekben" aria-controls="search-items" aria-expanded="false"><svg aria-hidden="true"><use href="#search"/></svg></button>
         <span class="settings-icon" aria-hidden="true"><svg><use href="#gear"/></svg></span>
       </div>
@@ -140,7 +147,10 @@
               <div class="balance-summary" id="balance-month-summary">
                 <div class="balance-bars" id="balance-month-overview">
                   <div class="balance-income"><b>Bevétel</b><strong id="balance-month-income"></strong></div>
-                  <div class="balance-expense"><b>Kiadás</b><strong id="balance-month-expense"></strong><span id="balance-month-net"></span></div>
+                  <div class="balance-expense">
+                    <div class="balance-spent"><b>Kiadás</b><strong id="balance-month-expense"></strong></div>
+                    <span id="balance-month-net"></span>
+                  </div>
                 </div>
               </div>
               <div class="balance-month-chart">
@@ -246,6 +256,7 @@
   <script src="Fluvi-header-data.js"></script>
   <script src="Fluvi-budget-demo.js"></script>
   <script src="Fluvi-budget-disclosure.js"></script>
+  <script src="Fluvi-layout-designs.js"></script>
   <script src="Fluvi-budget-merleg-daily.js"></script>
   <script src="Fluvi-budget-merleg.js"></script>
 </body>

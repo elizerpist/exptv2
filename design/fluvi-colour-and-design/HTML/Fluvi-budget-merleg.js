@@ -3,6 +3,12 @@
   const $ = id => document.getElementById(id);
   const format = new Intl.NumberFormat("hu-HU", {useGrouping:"always"});
   const money = amount => `${format.format(amount)} Ft`;
+  const previewParams = new URLSearchParams(location.search);
+  const requestedLayout = previewParams.get("layout");
+  const layoutDesigns = window.fluviLayoutDesigns;
+  const hybrid = layoutDesigns.isHybrid(requestedLayout);
+  const separatePanels = requestedLayout === "hybrid-panels";
+  const demo = window.fluviBudgetDemo;
   const coral = "#f36553";
   const emerald = "#008d73";
   const amber = "#f6ae22";
@@ -14,9 +20,17 @@
   const grocery = {key:"grocery", name:"Élelmiszer", icon:"bowl", share:13, tone:emerald, slice:"#f77865"};
   const other = {name:"Egyéb", share:10, slice:"#d9d4ce"};
   const categories = [shopping, home, utility, transport, grocery];
+  if (hybrid) {
+    const transit = window.fluviHeaderData.categories.find(entry => entry.id === "color_14").color;
+    for (const category of categories) {
+      const tone = demo.categories.find(entry => entry.key === category.key)?.color ?? transit;
+      category.tone = tone;
+      category.slice = tone;
+    }
+    other.slice = "#9daace";
+  }
   const distribution = [home, utility, grocery, shopping, transport, other];
   const budgetTotals = {day:21650,month:621800,year:7461600,sum:9842000};
-  const demo = window.fluviBudgetDemo;
   const monthlyAllocations = new Map(categories.map(category => {
     const example = demo.categories.find(item => item.name === category.name);
     return [category, {color:category.slice,share:category.share,actual:example?.actual ?? 31000,limit:example?.limit ?? 45000}];
@@ -910,12 +924,39 @@
     draw(chart);
   }
 
+  const categoryButtons = $("category-buttons");
+  function centerCategory() {
+    const center = categories.indexOf(selected);
+    const order = categories.map((_,slot) => categories[(center + slot + categories.length - 2) % categories.length].button);
+    if (categoryButtons.children[2] === selected.button) return;
+
+    const focused = document.activeElement;
+    const width = categoryButtons.clientWidth;
+    const animate = width > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const previousX = animate ? order.map(button => button.getBoundingClientRect().left) : [];
+    for (const button of order) for (const animation of button.getAnimations()) animation.cancel();
+    categoryButtons.replaceChildren(...order);
+    if (categoryButtons.contains(focused)) focused.focus({preventScroll:true});
+
+    if (animate) {
+      const offsets = order.map((button,index) => previousX[index] - button.getBoundingClientRect().left);
+      order.forEach((button,index) => {
+        const offset = offsets[index];
+        const frames = Math.abs(offset) > width * .55
+          ? [{opacity:0},{opacity:1}]
+          : [{transform:`translateX(${offset}px)`},{transform:"translateX(0)"}];
+        button.animate(frames,{duration:220,easing:"ease-out"});
+      });
+    }
+  }
+
   function choose(category) {
     selected = category;
     renderHeadline();
     const {actual,limit} = currentAllocations().get(category);
     $("merleg-limit-remaining").textContent = `${money(limit - actual)} maradt`;
     for (const item of categories) item.button.setAttribute("aria-pressed", String(item === selected));
+    if (hybrid) centerCategory();
     drawDistribution();
   }
 
@@ -929,7 +970,7 @@
     ring.append(core);
     button.append(ring, element("span", "", category.name));
     button.addEventListener("click", () => choose(category));
-    $("category-buttons").append(button);
+    categoryButtons.append(button);
     category.button = button;
   }
 
@@ -939,6 +980,55 @@
     drawDistribution();
     (open ? partnerBack : $("merleg-legend").querySelector(".partner-arrow")).focus();
   }
+
+  function drawExplodedDonut(chart, segments) {
+    const surface = document.createElementNS(svgNS,"svg");
+    surface.setAttribute("class","budget-donut-depth");
+    surface.setAttribute("viewBox","0 0 170 135");
+    surface.setAttribute("aria-hidden","true");
+    function shape(tag, attrs, parent = surface) {
+      const node = document.createElementNS(svgNS,tag);
+      for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+      parent.append(node);
+      return node;
+    }
+
+    const definitions = shape("defs",{});
+    const shadow = shape("radialGradient",{id:"merleg-donut-shadow"},definitions);
+    shape("stop",{"stop-color":"#27395e","stop-opacity":.2},shadow);
+    shape("stop",{offset:"100%","stop-color":"#27395e","stop-opacity":0},shadow);
+    shape("ellipse",{cx:85,cy:115,rx:75,ry:17,fill:"url(#merleg-donut-shadow)",stroke:"none"});
+
+    const slices = segments.map(({color,start,share,active},index) => {
+      const arc = `merleg-donut-arc-${index}`;
+      const highlight = `merleg-donut-light-${index}`;
+      const tilt = .75;
+      const angle = 2 * Math.PI * (start + share / 2) / 100 - Math.PI / 2;
+      const spread = active ? 9 : 6;
+      shape("circle",{
+        id:arc,r:54,fill:"none","stroke-width":28,"stroke-linecap":"butt",pathLength:100,
+        "stroke-dasharray":`${share} ${100-share}`,"stroke-dashoffset":-start
+      },definitions);
+      const gradient = shape("linearGradient",{id:highlight,x1:"8%",y1:"3%",x2:"85%",y2:"100%"},definitions);
+      shape("stop",{"stop-color":`color-mix(in srgb,${color} 68%,white)`},gradient);
+      shape("stop",{offset:"58%","stop-color":color},gradient);
+      shape("stop",{offset:"100%","stop-color":`color-mix(in srgb,${color} 80%,#243963)`},gradient);
+      return {arc,highlight,color,tilt,x:85 + spread * Math.cos(angle),y:57 + spread * tilt * Math.sin(angle)};
+    });
+
+    // Build the sides from back to front before drawing the lit top faces.
+    for (let depth = 11; depth >= 0; depth--) {
+      for (const slice of slices) {
+        const stroke = depth > 0 ? `color-mix(in srgb,${slice.color} 66%,#172449)` : `url(#${slice.highlight})`;
+        shape("use",{
+          href:`#${slice.arc}`,stroke,transform:`translate(${slice.x} ${slice.y + depth}) scale(1 ${slice.tilt}) rotate(-90)`
+        });
+      }
+    }
+    chart.querySelector(".budget-donut-depth")?.remove();
+    chart.prepend(surface);
+  }
+
   function drawDistribution() {
     const host = $("merleg-legend");
     const chart = $("merleg-donut");
@@ -954,7 +1044,7 @@
     host.replaceChildren();
     for (const part of parts) {
       const {color,share} = partnerView ? part : allocations.get(part);
-      segments.push(`${color} ${cursor}% ${cursor + share}%`);
+      segments.push({color,start:cursor,share,active:part === selected});
       cursor += share;
       const row = element("div","budget-legend-row");
       row.style.setProperty("--tone",color);
@@ -973,7 +1063,8 @@
       if (part === selected) row.append(demo.partnerArrow(part.name,() => setPartnerView(true)));
       host.append(row);
     }
-    chart.style.background = `conic-gradient(${segments.join(", ")})`;
+    if (hybrid) drawExplodedDonut(chart,segments);
+    else chart.style.background = `conic-gradient(${segments.map(({color,start,share}) => `${color} ${start}% ${start + share}%`).join(", ")})`;
   }
   partnerBack.addEventListener("click",() => setPartnerView(false));
 
@@ -1016,7 +1107,7 @@
       const day = element("time", "", entry.time ?? shortDate.format(date));
       day.dateTime = date.toISOString().slice(0,10) + (entry.time ? `T${entry.time}` : "");
       const mark = element("span", "transaction-mark");
-      mark.style.setProperty("--tone", entry.tone ?? entry.category.tone);
+      mark.style.setProperty("--tone", hybrid ? entry.category.tone : entry.tone ?? entry.category.tone);
       mark.append(icon(entry.icon ?? entry.category.icon));
       const copy = element("span", "transaction-text");
       copy.append(element("strong", "", entry.category.name), element("small", "", entry.label));
@@ -1043,6 +1134,38 @@
   });
   search.addEventListener("input", renderLedger);
   const modes = [...document.querySelectorAll("[role=tab][data-mode]")];
+  const compactMode = hybrid || requestedLayout === "brand-icon" || requestedLayout === "headline-icon";
+  const compactSwitch = $("compact-mode-switch");
+  const budgetPartition = document.querySelector(".budget-partition");
+  if (requestedLayout !== "original" && layoutDesigns.find(requestedLayout)) $("merleg").dataset.layout = requestedLayout;
+  if ([...periodPicker.options].some(option => option.value === previewParams.get("period"))) {
+    periodPicker.value = previewParams.get("period");
+  }
+  if (hybrid) {
+    $("merleg").dataset.skin = "hybrid";
+    const header = document.querySelector(".top");
+    layoutDesigns.mountHeaderColor(header, $("headline-indicator"), document.querySelector(".headline"));
+    document.querySelector(".summary-pill").before(document.querySelector(".ledger-tabs"));
+    document.querySelector(".distribution").after(budgetPartition);
+    document.querySelector(".settings-icon").hidden = true;
+    $("merleg-mode").setAttribute("role", "region");
+    const heading = $("items-title");
+    const headingRow = element("div", "ledger-heading");
+    heading.before(headingRow);
+    headingRow.append(heading, openSearch);
+    if (separatePanels) {
+      header.before(header.querySelector(".app-bar"));
+      header.append($("merleg-toggle"));
+      const logCard = element("div", "ledger-log-card");
+      headingRow.before(logCard);
+      logCard.append(headingRow, search, $("merleg-transactions"));
+    }
+  }
+  if (compactMode) {
+    modes[0].parentElement.hidden = true;
+    compactSwitch.hidden = false;
+    if (requestedLayout === "headline-icon") document.querySelector(".headline").append(compactSwitch);
+  }
   const panels = [...document.querySelectorAll("[data-mode-details]")];
   const activePanel = () => panels.find(panel => panel.dataset.modeDetails === mode && panel.dataset.periodDetails.split(" ").includes(periodPicker.value));
 
@@ -1073,6 +1196,7 @@
       indicator = {value:share,color:tone,label:name,text:`${share}% a kiadásokból`};
     }
 
+    if (hybrid) $("merleg").style.setProperty("--header-tone",{budget:selected.tone,mind:"#12b69b",balance:"#3b9df5"}[mode]);
     $("mode-title").textContent = view.title ?? `${range.title} ${metricNames[mode]}`;
     $("mode-amount").textContent = amount;
     $("category-caption").textContent = caption;
@@ -1094,6 +1218,7 @@
     $("merleg").dataset.period = period;
     for (const candidate of panels) candidate.hidden = candidate !== panel;
     $("budget-categories").hidden = mode !== "budget";
+    if (hybrid) budgetPartition.hidden = mode !== "budget";
     $("period-empty").hidden = Boolean(panel);
     const dailyMind = period === "day" && mode === "mind";
     const daily = period === "day";
@@ -1121,11 +1246,19 @@
     mode = next;
     document.title = `Mérleg · ${$(mode+"-tab").textContent}`;
     $("merleg").dataset.mode = mode;
-    $("merleg-mode").setAttribute("aria-labelledby", `${mode}-tab`);
+    $("merleg-mode").setAttribute("aria-labelledby", compactMode ? "mode-title" : `${mode}-tab`);
     for (const button of modes) {
       const active = button.dataset.mode === mode;
       button.setAttribute("aria-selected", String(active));
       button.tabIndex = active ? 0 : -1;
+    }
+    if (compactMode) {
+      const activeIndex = modes.findIndex(button => button.dataset.mode === mode);
+      compactSwitch.querySelector("use").setAttribute("href",`#mode-${mode}`);
+      compactSwitch.querySelectorAll(".compact-mode-dots i").forEach((dot,index) => {
+        dot.classList.toggle("active",index === activeIndex);
+      });
+      compactSwitch.setAttribute("aria-label",`${modes[activeIndex].textContent} mód. Koppints vagy húzd oldalra a váltáshoz.`);
     }
     renderView();
   }
@@ -1181,7 +1314,46 @@
       next.focus();
     });
   });
+  if (compactMode) {
+    const changeMode = offset => {
+      const index = modes.findIndex(button => button.dataset.mode === mode);
+      const next = modes[(index+offset+modes.length)%modes.length];
+      selectMode(next.dataset.mode);
+    };
+    let pointer;
+    let pointerHandled = false;
+    compactSwitch.addEventListener("pointerdown",event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      pointer = {id:event.pointerId,x:event.clientX,y:event.clientY};
+      pointerHandled = false;
+      compactSwitch.setPointerCapture(event.pointerId);
+    });
+    compactSwitch.addEventListener("pointerup",event => {
+      if (pointer?.id !== event.pointerId) return;
+      const deltaX = event.clientX-pointer.x;
+      const deltaY = event.clientY-pointer.y;
+      pointer = undefined;
+      pointerHandled = true;
+      if (Math.abs(deltaX) >= 20 && Math.abs(deltaX) > Math.abs(deltaY)*1.3) {
+        changeMode(deltaX < 0 ? 1 : -1);
+      } else if (Math.hypot(deltaX,deltaY) < 10) {
+        changeMode(1);
+      }
+    });
+    compactSwitch.addEventListener("lostpointercapture",() => { pointer = undefined; });
+    compactSwitch.addEventListener("click",event => {
+      if (!pointerHandled || event.detail === 0) changeMode(1);
+      pointerHandled = false;
+    });
+    compactSwitch.addEventListener("keydown",event => {
+      const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      changeMode(offset);
+    });
+  }
   const handle = $("merleg-toggle");
+  if (previewParams.get("collapsed") === "1") handle.setAttribute("aria-expanded","false");
   window.mountBudgetDisclosure(handle, $("merleg-expanded"), value => {
     expanded = value;
     renderLedger();
@@ -1212,5 +1384,6 @@
     divisor:annualIncome.length, unit:"hó", dailyResults:sampleAnnualDailyResults()
   });
   mountMonthlyBalanceChart();
-  selectMode(mode);
+  const initialMode = modes.find(button => button.dataset.mode === previewParams.get("mode"));
+  selectMode(initialMode ? initialMode.dataset.mode : mode);
 })();

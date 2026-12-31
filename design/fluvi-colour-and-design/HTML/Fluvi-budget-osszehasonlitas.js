@@ -30,6 +30,45 @@
   window.addEventListener("resize", fitPreviews);
   fitPreviews();
 
+  const layoutDesigns = window.fluviLayoutDesigns;
+  const designPicker = $("comparison-design");
+  const merlegPreview = $("merleg-preview");
+  const panelsPreview = $("panels-preview");
+  const panelsDesign = layoutDesigns.find("hybrid-panels");
+  const headerColorPicker = $("hybrid-header-color");
+  const designParameters = new URLSearchParams(location.search);
+  const designView = {
+    mode:designParameters.get("mode"),
+    period:designParameters.get("period"),
+    collapsed:designParameters.get("collapsed") === "1",
+    headerColor:layoutDesigns.initialHeaderColor()
+  };
+  headerColorPicker.querySelector(`[value="${designView.headerColor}"]`).checked = true;
+  let savedDesign;
+  try { savedDesign = localStorage.getItem("fluvi-comparison-design"); } catch {}
+  const choices = layoutDesigns.designs.filter(design => design !== panelsDesign);
+  const requestedDesign = choices.find(design => design.id === designParameters.get("design"));
+  const initialDesign = requestedDesign ?? choices.find(design => design.id === savedDesign) ?? layoutDesigns.find("hybrid");
+  for (const design of choices) designPicker.add(new Option(design.label,design.id));
+  designPicker.value = initialDesign.id;
+  function updateDesignLinks(design) {
+    const url = layoutDesigns.previewUrl(design,designView);
+    $("comparison-design-link").setAttribute("href",url);
+    $("panels-link").setAttribute("href",layoutDesigns.previewUrl(panelsDesign,designView));
+    $("layout-variants-link").href = `Fluvi-layout-valtozatok.html?headerColor=${designView.headerColor}`;
+    try { history.replaceState(null,"",layoutDesigns.comparisonUrl(design,designView)); } catch {}
+    return url;
+  }
+  function showMerlegDesign(design) {
+    const url = updateDesignLinks(design);
+    merlegPreview.title = `${design.label} interaktív előnézete`;
+    if (merlegPreview.getAttribute("src") !== url) merlegPreview.setAttribute("src",url);
+    try { localStorage.setItem("fluvi-comparison-design",design.id); } catch {}
+  }
+  designPicker.addEventListener("change",() => showMerlegDesign(layoutDesigns.find(designPicker.value)));
+  showMerlegDesign(initialDesign);
+  panelsPreview.setAttribute("src",layoutDesigns.previewUrl(panelsDesign,designView));
+
   const gutter = 17;
   const contentWidth = 378;
   const gap = 11;
@@ -150,6 +189,18 @@
   });
 
   const currentFluvi = $("new-fluvi");
+  const syncHeaderColor = () => {
+    if (designPicker.value === "hybrid") layoutDesigns.sendHeaderColor(merlegPreview,designView.headerColor);
+    layoutDesigns.sendHeaderColor(panelsPreview,designView.headerColor);
+  };
+  merlegPreview.addEventListener("load",syncHeaderColor);
+  panelsPreview.addEventListener("load",syncHeaderColor);
+  headerColorPicker.addEventListener("change", event => {
+    designView.headerColor = event.target.value;
+    syncHeaderColor();
+    updateDesignLinks(layoutDesigns.find(designPicker.value));
+  });
+  syncHeaderColor();
   window.addEventListener("message", event => {
     const data = event.data;
     if (event.source !== currentFluvi.contentWindow || data?.type !== "fluvi-budget-field") return;

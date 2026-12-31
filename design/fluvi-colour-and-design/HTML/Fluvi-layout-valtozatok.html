@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fluvi · Fejléc és módváltás</title>
+  <link rel="stylesheet" href="Fluvi-budget-osszehasonlitas.css">
+  <style>
+    :root { background: #edf0f3; color: #17252e; }
+    main { max-width: 1820px; }
+    a { color: #006d59; }
+    .comparison { --column-gap: 18px; grid-template-columns: repeat(var(--preview-count, 2), var(--preview-width, 412px)); }
+    .comparison-heading { align-items: flex-start; margin-bottom: 15px; }
+    .layout-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 18px; }
+    .layout-controls label { display: grid; gap: 4px; font-size: 11px; color: #495b63; font-weight: 720; }
+    .layout-controls :is(select,button) {
+      min-height: 34px; padding: 5px 10px; border: 1px solid #cad4d5; border-radius: 7px;
+      background: #f9fbfb; color: #18352e; font: 650 12px Inter, system-ui, sans-serif;
+    }
+    .layout-controls button[aria-pressed="true"] { background: #dcece5; border-color: #95bbac; }
+    .layout-controls .header-color-options { min-height: 34px; padding-inline: 5px; border: 1px solid #cad4d5; background: #f9fbfb; }
+    .layout-caption { min-height: 52px; padding-inline: 3px; }
+    .layout-caption .view-title { min-height: 0; padding: 0; align-items: center; }
+    .layout-caption p { margin-top: 4px; color: #52616a; font-size: 11px; }
+    .layout-links { display: flex; flex-wrap: wrap; justify-content: end; gap: 3px 8px; }
+    .layout-links a { white-space: nowrap; }
+    .design-library { margin-bottom: 16px; }
+    .design-library summary { width: fit-content; cursor: pointer; color: #18352e; font-size: 13px; font-weight: 750; }
+    .design-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .design-options label {
+      display: flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #cad4d5; border-radius: 6px;
+      color: #18352e; background: #f9fbfb; font-size: 12px; cursor: pointer;
+    }
+    .design-options label:has(input:checked) { background: #e3f0e9; border-color: #9abdad; }
+    .design-options input { margin: 0; accent-color: #008971; }
+    .layout-guide { display: none; position: absolute; z-index: 1; inset-inline: 0; border-top: 1px dashed #00897165; pointer-events: none; }
+    .comparison[data-guides] .layout-guide { display: block; }
+    .layout-guide.brand-top { top: calc(20px * var(--preview-scale, 1)); }
+    .layout-guide.brand-bottom { top: calc(62px * var(--preview-scale, 1)); }
+    .layout-guide.navigation-top { top: calc((892px - 75px * 412 / 428) * var(--preview-scale, 1)); }
+    .geometry table { text-align: left; }
+    @media (max-width: 600px) {
+      main { padding-inline: 14px; }
+      .comparison-heading { display: block; }
+      .comparison-actions { margin-top: 10px; justify-content: start; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="comparison-heading">
+      <div>
+        <h1>Fejléc és módváltás</h1>
+        <p>Válaszd ki, melyik Mérleg-design kerüljön a vászonra vagy a két Fluvi mellé. Az előnézetek 412 × 892 px-esek.</p>
+      </div>
+      <nav class="comparison-actions" aria-label="Kapcsolódó előnézet">
+        <a href="Fluvi-budget-osszehasonlitas.html" id="gallery-comparison-link">Fluvi és Mérleg összehasonlítás ↗</a>
+      </nav>
+    </header>
+    <div class="layout-controls" aria-label="Közös előnézet-beállítások" role="group">
+      <label>Mód
+        <select id="preview-mode"><option value="mind">Mind</option><option value="balance" selected>Balance</option><option value="budget">Budget</option></select>
+      </label>
+      <label>Időtáv
+        <select id="preview-period"><option value="day">Napi</option><option value="month">Havi</option><option value="year" selected>Éves</option><option value="sum">SUM</option></select>
+      </label>
+      <label>Fejléc
+        <select id="preview-state"><option value="1" selected>Összecsukva</option><option value="0">Lenyitva</option></select>
+      </label>
+      <fieldset class="header-color-switch" id="preview-header-color">
+        <legend>Hibrid fejlécszín</legend>
+        <div class="header-color-options">
+          <label><input type="radio" name="preview-color" value="card" checked><span>Kártyáig</span></label>
+          <label><input type="radio" name="preview-color" value="indicator"><span>Csíkig</span></label>
+          <label><input type="radio" name="preview-color" value="none"><span>Nincs szín</span></label>
+        </div>
+      </fieldset>
+      <button id="preview-guides" type="button" aria-pressed="false">Segédvonalak</button>
+    </div>
+    <details class="design-library" id="design-library" open>
+      <summary>Tárolt változatok</summary>
+      <div class="design-options" id="design-options" role="group" aria-label="Megjelenítés a vásznon"></div>
+    </details>
+    <div class="comparison-scroll"><div class="comparison" id="layout-previews"></div></div>
+    <p id="layout-empty" hidden>Jelöld be a vásznon megjelenítendő designokat.</p>
+    <template id="layout-card">
+      <section>
+        <div class="layout-caption">
+          <div class="view-title"><h2></h2><div class="layout-links"><a data-compare>Összehasonlítom</a><a data-standalone>Külön ↗</a></div></div>
+          <p></p>
+        </div>
+        <div class="screen-slot">
+          <iframe class="screen"></iframe>
+          <i class="layout-guide brand-top" aria-hidden="true"></i><i class="layout-guide brand-bottom" aria-hidden="true"></i><i class="layout-guide navigation-top" aria-hidden="true"></i>
+        </div>
+      </section>
+    </template>
+    <details class="geometry">
+      <summary>Flutter-méretek és a próbák fogantyúpozíciói</summary>
+      <p>A Flutter natív referenciájában a logóblokk indulása 52 px, a magassága 42 px. A webes változat 20 px-es felső margót alkalmaz, a fejlécblokk kezdete ezen az origón 72 px.</p>
+      <p>A BNB03 sáv 428 px szélességen 75 px. A 412 px széles előnézetben ez 72,2 px, az alsó rendszerinset itt 0. Az előnézet a Mérleg saját gombjait használja.</p>
+      <table>
+        <thead><tr><th>Változat</th><th>Kártyatető csukva</th><th>Kártyatető nyitva</th></tr></thead>
+        <tbody>
+          <tr><td>Teljes módválasztó</td><td>238 px</td><td>536 px</td></tr>
+          <tr><td>Ikon a logósorban</td><td>209 px</td><td>507 px</td></tr>
+          <tr><td>Ikon az összeg mellett</td><td>209 px</td><td>507 px</td></tr>
+          <tr><td>Rövidebb fejléc</td><td>216 px</td><td>504 px</td></tr>
+          <tr><td>Fluvi × Mérleg</td><td>214 px</td><td>536 px</td></tr>
+        </tbody>
+      </table>
+      <p><a href="https://github.com/elizerpist/exptv2/blob/0324e5ed21adde3f9907b672324c3666d2a826ac/lib/core/design/dashboard_layout_metrics.dart#L37-L61">Mérettokenek</a> · <a href="https://github.com/elizerpist/exptv2/blob/0324e5ed21adde3f9907b672324c3666d2a826ac/lib/features/dashboard/presentation/core_dashboard.dart#L127-L135">20 px-es webes origó</a> · <a href="https://github.com/elizerpist/exptv2/blob/0324e5ed21adde3f9907b672324c3666d2a826ac/lib/app/shell/bnb03_bottom_navigation.dart#L92-L114">BNB03 méretezés</a></p>
+    </details>
+  </main>
+  <script src="Fluvi-layout-designs.js"></script>
+  <script>
+    const gallery = document.getElementById("layout-previews");
+    const designOptions = document.getElementById("design-options");
+    const layoutDesigns = window.fluviLayoutDesigns;
+    const mode = document.getElementById("preview-mode");
+    const period = document.getElementById("preview-period");
+    const state = document.getElementById("preview-state");
+    const headerColorPicker = document.getElementById("preview-header-color");
+    headerColorPicker.querySelector(`[value="${layoutDesigns.initialHeaderColor()}"]`).checked = true;
+    const headerColor = () => headerColorPicker.querySelector("input:checked").value;
+    const guides = document.getElementById("preview-guides");
+    const storageKey = "fluvi-layout-canvas";
+    let restored;
+    try { restored = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+    const shown = new Set(Array.isArray(restored) ? restored.filter(id => layoutDesigns.find(id)) : ["full-tabs","hybrid"]);
+    function updatePreviews(reload = true) {
+      const view = {mode:mode.value,period:period.value,collapsed:state.value === "1",headerColor:headerColor()};
+      document.getElementById("gallery-comparison-link").href = `Fluvi-budget-osszehasonlitas.html?headerColor=${view.headerColor}`;
+      for (const card of gallery.children) {
+        const design = layoutDesigns.find(card.dataset.preview);
+        const url = layoutDesigns.previewUrl(design,view);
+        const frame = card.querySelector("iframe");
+        if (reload && frame.getAttribute("src") !== url) frame.setAttribute("src",url);
+        else if (layoutDesigns.isHybrid(design.id)) layoutDesigns.sendHeaderColor(frame,view.headerColor);
+        card.querySelector("[data-standalone]").setAttribute("href",url);
+        card.querySelector("[data-compare]").setAttribute("href",layoutDesigns.comparisonUrl(design,view));
+      }
+    }
+    function showDesign(design) {
+      const card = document.getElementById("layout-card").content.firstElementChild.cloneNode(true);
+      card.dataset.preview = design.id;
+      const heading = card.querySelector("h2");
+      heading.id = "layout-" + design.id;
+      heading.textContent = design.label;
+      card.setAttribute("aria-labelledby",heading.id);
+      card.querySelector("p").textContent = design.description;
+      const frame = card.querySelector("iframe");
+      frame.title = design.label + " interaktív előnézete";
+      if (layoutDesigns.isHybrid(design.id)) frame.addEventListener("load", () => layoutDesigns.sendHeaderColor(frame,headerColor()));
+      gallery.append(card);
+    }
+    for (const design of layoutDesigns.designs) {
+      const choice = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = design.id;
+      input.checked = shown.has(design.id);
+      choice.append(input,design.label);
+      designOptions.append(choice);
+      if (input.checked) showDesign(design);
+      input.addEventListener("change",() => {
+        if (input.checked) {
+          shown.add(design.id);
+          showDesign(design);
+        } else {
+          shown.delete(design.id);
+          gallery.querySelector(`[data-preview="${design.id}"]`).remove();
+        }
+        try { localStorage.setItem(storageKey,JSON.stringify([...shown])); } catch {}
+        updatePreviews();
+        fitPreviews();
+      });
+    }
+    function fitPreviews() {
+      const count = gallery.children.length;
+      document.getElementById("layout-empty").hidden = count !== 0;
+      if (!count) return;
+      const {top} = gallery.querySelector(".screen-slot").getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(gallery).columnGap);
+      const height = (innerHeight - top - window.scrollY - 16)/892;
+      const width = (gallery.parentElement.clientWidth - (count-1)*gap - 2)/(count*412);
+      const scale = Math.max(.67,Math.min(1,height,width));
+      gallery.style.setProperty("--preview-count",count);
+      gallery.style.setProperty("--preview-scale",scale);
+      gallery.style.setProperty("--preview-width",412*scale+"px");
+      gallery.style.setProperty("--preview-height",892*scale+"px");
+    }
+    for (const control of [mode,period,state]) control.addEventListener("change",() => updatePreviews());
+    headerColorPicker.addEventListener("change",() => {
+      const url = new URL(location.href);
+      url.searchParams.set("headerColor",headerColor());
+      try { history.replaceState(null,"",url); } catch {}
+      updatePreviews(false);
+    });
+    guides.addEventListener("click",() => {
+      const enabled = gallery.toggleAttribute("data-guides");
+      guides.setAttribute("aria-pressed",String(enabled));
+    });
+    window.addEventListener("resize",fitPreviews);
+    document.getElementById("design-library").addEventListener("toggle",fitPreviews);
+    updatePreviews();
+    fitPreviews();
+  </script>
+</body>
+</html>
