@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mérleg · Budget</title>
   <link rel="stylesheet" href="Fluvi-budget-metrics.css">
-  <link rel="stylesheet" href="Fluvi-budget-merleg.css?v=expanded-reference-20270101">
+  <link rel="stylesheet" href="Fluvi-budget-merleg.css?v=mind-year-spacing">
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -20,6 +20,9 @@
     <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
     <symbol id="gear" viewBox="0 0 24 24"><path d="m9 3-.8 2.8-2.7.7-2 3.4 1.8 2.1-1 2.6 2 3.4 2.7-.5 2 2.2h4l1-2.6 2.7-.4 2-3.5-1.6-2.2.5-2.8-2.4-2.7-.6L13 3z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="filter-pills" viewBox="0 0 24 24"><rect x="3" y="4" width="14" height="6" rx="3"/><rect x="7" y="14" width="14" height="6" rx="3"/></symbol>
+    <symbol id="grip" viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.5"/></symbol>
     <symbol id="left" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></symbol>
     <symbol id="right" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
     <symbol id="direction-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></symbol>
@@ -77,7 +80,7 @@
             <section class="time-chart mind-month" data-mode-details="mind" data-period-details="month" aria-labelledby="mind-month-title" hidden>
               <div class="mind-visual" id="mind-month-visual">
                 <div class="mind-view-heading mind-month-heading">
-                  <h2 id="mind-month-title">Napi pontszámok</h2>
+                  <h2 id="mind-month-title">Hőtérkép</h2>
                   <button class="mind-view-toggle" type="button" id="mind-month-switch" aria-pressed="false" aria-controls="mind-month-calendar mind-month-bars"><span>Költési ritmus</span><b aria-hidden="true">⇄</b></button>
                 </div>
                 <div class="mind-calendar" id="mind-month-calendar">
@@ -90,7 +93,7 @@
             <section class="time-chart mind-year" data-mode-details="mind" data-period-details="year" aria-labelledby="mind-year-title" hidden>
               <div class="mind-visual" id="mind-year-visual">
                 <div class="mind-view-heading">
-                  <h2 id="mind-year-title">Napi pontszámok · 2026</h2>
+                  <h2 id="mind-year-title">Hőtérkép</h2>
                   <button class="mind-view-toggle" type="button" id="mind-year-switch" aria-pressed="false" aria-controls="mind-year-calendar mind-year-cards"><span>Havi kártyák</span><b aria-hidden="true">⇄</b></button>
                 </div>
                 <div id="mind-year-calendar">
@@ -112,12 +115,12 @@
             <section class="time-chart" data-mode-details="mind" data-period-details="sum" aria-labelledby="mind-sum-title" hidden>
               <div class="mind-visual" id="mind-sum-visual">
                 <div class="mind-view-heading">
-                  <h2 id="mind-sum-title">Havi átlagpontszámok</h2>
+                  <h2 id="mind-sum-title">Hőtérkép</h2>
                   <button class="mind-view-toggle" type="button" id="mind-sum-switch" aria-pressed="false" aria-controls="mind-sum-cards mind-sum-history"><span>Évkártyák</span><b aria-hidden="true">⇄</b></button>
                 </div>
                 <div class="mind-year-cards" id="mind-sum-cards" hidden></div>
                 <div class="mind-sum-history" id="mind-sum-history">
-                  <table class="mind-month-matrix" id="mind-month-matrix" aria-label="Havi átlagpontszámok évenként"></table>
+                  <table class="mind-month-matrix" id="mind-month-matrix" aria-label="Hőtérkép az évek havi átlagairól"></table>
                 </div>
               </div>
             </section>
@@ -184,6 +187,8 @@
       <button type="button" class="sheet-drag" id="merleg-toggle" aria-expanded="true" aria-controls="merleg-expanded" aria-label="Fejléc összecsukása"><i></i></button>
       <div class="summary-pill">
         <strong id="month-total">621 800 Ft</strong>
+        <button type="button" class="summary-query-trigger" id="summary-query-trigger" aria-label="Egyéni időszak hozzáadása" aria-haspopup="dialog" aria-controls="period-query-dialog" hidden></button>
+        <span class="summary-query-label" aria-hidden="true"><svg><use href="#cal"/></svg>Egyéni időszak</span>
         <div class="summary-date" id="summary-date" role="group" aria-label="2026. május">
           <button type="button" class="mind-day-step" id="mind-day-back" aria-label="Előző nap" hidden><svg aria-hidden="true"><use href="#left"/></svg></button>
           <b id="summary-date-month">MÁJ</b><b id="summary-date-year">2026</b>
@@ -206,8 +211,25 @@
           <h2 id="items-title">Legutóbbi tételek</h2>
           <p class="transaction-count" id="transaction-count" role="status"></p>
         </div>
-        <button type="button" class="icon-button" id="open-search" aria-label="Keresés a tételekben" aria-controls="search-items" aria-expanded="false"><svg aria-hidden="true"><use href="#search"/></svg></button>
+        <div class="ledger-heading-actions">
+          <button type="button" class="icon-button" id="open-filter-catalog" aria-label="Szűrőpillek" aria-controls="ledger-filter-options" aria-expanded="false" title="Szűrőpillek" hidden><svg aria-hidden="true"><use href="#filter-pills"/></svg></button>
+          <button type="button" class="icon-button" id="toggle-snapshots" aria-label="Snapshotmappák megjelenítése" aria-controls="period-folder-tray" aria-expanded="false" hidden><svg aria-hidden="true"><use href="#folder"/></svg></button>
+          <button type="button" class="icon-button" id="open-search" aria-label="Keresés a tételekben" aria-controls="search-items" aria-expanded="false"><svg aria-hidden="true"><use href="#search"/></svg></button>
+        </div>
       </div>
+      <div class="ledger-filter-bar" id="ledger-filter-bar" hidden>
+        <div class="ledger-filter-chips ledger-period-chips" id="ledger-period-chips" role="group" aria-label="Aktív időszakok" hidden>
+          <button type="button" class="ledger-filter-action ledger-filter-browse" id="ledger-period-overflow" aria-haspopup="dialog" aria-controls="ledger-filter-dialog" hidden></button>
+        </div>
+        <div class="ledger-filter-chips" id="ledger-filter-chips" role="group" aria-label="Aktív szűrők" hidden>
+          <button type="button" class="ledger-filter-action ledger-filter-browse" id="ledger-filter-overflow" aria-haspopup="dialog" aria-controls="ledger-filter-dialog" hidden></button>
+        </div>
+        <button type="button" class="ledger-filter-action" id="ledger-filter-more" aria-label="További kategóriák hozzáadása" aria-controls="ledger-filter-options" aria-expanded="false" hidden>…</button>
+        <button type="button" class="ledger-filter-action" id="ledger-filter-clear" aria-label="Összes szűrő törlése" hidden>×</button>
+        <div class="ledger-filter-partners" id="ledger-filter-partners" role="group" aria-label="Kategóriapartnerek" hidden></div>
+      </div>
+      <div class="ledger-filter-options" id="ledger-filter-options" role="group" aria-label="További kategóriák" hidden></div>
+      <section class="period-folder-tray" id="period-folder-tray" aria-label="Query mappák" hidden></section>
       <input id="search-items" type="search" placeholder="Keresés a tételekben" aria-label="Keresés a tételekben" hidden>
       <ul class="transactions" id="merleg-transactions" tabindex="0" aria-labelledby="items-title"></ul>
     </section>
@@ -220,6 +242,50 @@
       <span><svg aria-hidden="true"><use href="#user"/></svg>Profil</span>
     </nav>
   </main>
+  <dialog class="ledger-filter-dialog" id="ledger-filter-dialog" aria-labelledby="ledger-filter-dialog-title">
+    <header>
+      <h2 id="ledger-filter-dialog-title">Aktív szűrők</h2>
+      <button type="button" class="ledger-filter-action" id="ledger-filter-dialog-close" aria-label="Bezárás">×</button>
+    </header>
+    <div class="mode-strip ledger-catalog-tabs" id="ledger-catalog-tabs" role="group" aria-label="Szűrőpillek típusa" hidden>
+      <button type="button" data-catalog-view="categories" aria-pressed="true">Kategóriák</button>
+      <button type="button" data-catalog-view="partners" aria-pressed="false">Partnerek</button>
+    </div>
+    <input id="ledger-filter-search" type="search" aria-label="Keresés a szűrők között" hidden>
+    <div class="ledger-filter-dialog-list" id="ledger-filter-dialog-list"></div>
+    <section class="period-folder-tray" id="period-folder-overflow-tray" aria-label="Query mappák" hidden></section>
+  </dialog>
+  <dialog class="ledger-filter-dialog period-folder-dialog" id="period-folder-dialog" aria-labelledby="period-folder-title">
+    <header>
+      <h2 id="period-folder-title">Query mappák</h2>
+      <button type="button" class="ledger-filter-action" id="period-folder-close" aria-label="Bezárás">×</button>
+    </header>
+    <div id="period-folder-body" class="period-folder-body"></div>
+  </dialog>
+  <p class="period-folder-status" id="period-folder-status" role="status"></p>
+  <dialog class="period-query-dialog" id="period-query-dialog" aria-labelledby="period-query-title">
+    <header class="period-query-heading">
+      <h2 id="period-query-title">Egyéni időszak</h2>
+      <button type="button" class="icon-button" id="period-query-close" aria-label="Bezárás">×</button>
+    </header>
+    <div class="mode-strip period-query-tabs" role="tablist" aria-label="Kijelölés egysége">
+      <button type="button" id="period-query-day" role="tab" data-query-unit="day" aria-controls="period-query-panel">Napi</button>
+      <button type="button" id="period-query-month" role="tab" data-query-unit="month" aria-controls="period-query-panel">Havi</button>
+      <button type="button" id="period-query-year" role="tab" data-query-unit="year" aria-controls="period-query-panel">Éves</button>
+    </div>
+    <div class="period-query-panel" id="period-query-panel" role="tabpanel">
+      <div class="period-query-nav" id="period-query-nav"></div>
+      <div class="period-query-grid" id="period-query-grid" role="group"></div>
+    </div>
+    <div class="period-query-footer">
+      <div class="period-query-preview">
+        <span id="period-query-count" role="status">Kijelölve</span>
+        <span class="ledger-filter-chip period-query-selection" id="period-query-selection" hidden></span>
+        <button type="button" class="ledger-filter-action" id="period-query-reset" aria-label="Kijelölés törlése" hidden>×</button>
+      </div>
+      <button type="button" class="period-query-save" id="period-query-save">Időszak mentése</button>
+    </div>
+  </dialog>
   <template id="balance-summary-pages">
     <div class="balance-summary-stats" data-summary-page="change" hidden>
       <h3 data-summary-field="comparison"></h3>
@@ -250,11 +316,13 @@
     </button>
   </template>
   <script src="Fluvi-header-data.js"></script>
-  <script src="Fluvi-budget-demo.js?v=mind-rhythm-morph-20261231"></script>
+  <script src="Fluvi-budget-demo.js?v=original-fastfilter-overflow"></script>
   <script src="Fluvi-budget-disclosure.js"></script>
   <script src="Fluvi-layout-designs.js?v=tall-header-20261231"></script>
   <script src="Fluvi-budget-merleg-daily.js"></script>
   <script src="Fluvi-mind-clock.js?v=mind-heatmap-clock-20261231"></script>
-  <script src="Fluvi-budget-merleg.js?v=expanded-reference-20270101"></script>
+  <script src="Fluvi-merleg-period-query.js?v=folders"></script>
+  <script src="Fluvi-merleg-period-folders.js?v=mixed-queries"></script>
+  <script src="Fluvi-budget-merleg.js?v=mind-heatmap-labels"></script>
 </body>
 </html>

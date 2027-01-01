@@ -48,6 +48,10 @@
     subscriptions:[["Streaming",52],["Zenestreaming",29],["Felhőtárhely",19]],
     transport:[["Közlekedési társaság",60],["Vasúttársaság",27],["Taxi",13]]
   };
+  const additionalPartners = {
+    grocery:["Élelmiszerbolt","Diszkont","Zöldséges","Hentesüzlet","Kisbolt","Online élelmiszerbolt","Biobolt"]
+  };
+  const partnerNames = key => [...(partnerSamples[key]?.map(([name])=>name) ?? []),...(additionalPartners[key] ?? [])];
   function partnerBreakdown(key, total, color) {
     let remaining = total;
     const partners = partnerSamples[key];
@@ -71,5 +75,5 @@
     return button;
   }
 
-  window.fluviBudgetDemo = {categories,renderProgressTrack,renderLimitTrack,partnerBreakdown,partnerArrow,spendShare};
+  window.fluviBudgetDemo = {categories,renderProgressTrack,renderLimitTrack,partnerNames,partnerBreakdown,partnerArrow,spendShare};
 })();

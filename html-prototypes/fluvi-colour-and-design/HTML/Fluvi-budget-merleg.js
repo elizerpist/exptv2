@@ -6,9 +6,10 @@
   const previewParams = new URLSearchParams(location.search);
   const layoutDesigns = window.fluviLayoutDesigns;
   const design = layoutDesigns.find(previewParams.get("layout") ?? "original");
+  const original = design?.id === "original";
   const requestedLayout = design?.layout ?? design?.id;
   const hybrid = layoutDesigns.isHybrid(requestedLayout);
-  const centeredCategories = hybrid || design?.id === "original";
+  const centeredCategories = hybrid || original;
   const separatePanels = requestedLayout === "hybrid-panels";
   const demo = window.fluviBudgetDemo;
   const coral = "#f36553";
@@ -65,18 +66,18 @@
   }
   const entries = {
     expense:[
-      {day:31, category:grocery, label:"Napi bevásárlás", amount:18450, icon:"basket", tone:coral},
-      {day:29, category:home, label:"Lakbér", amount:210000},
-      {day:28, category:utility, label:"Villanyszámla", amount:27600},
-      {day:25, category:transport, label:"Havi bérlet", amount:9500},
-      {day:24, category:grocery, label:"Bevásárlás", amount:12980},
-      {day:22, category:shopping, label:"Ruha", amount:24900},
-      {day:20, category:utility, label:"Gázszámla", amount:14300},
-      {day:18, category:home, label:"Közös költség", amount:36000}
+      {day:31, category:grocery, partner:"Szupermarket", label:"Napi bevásárlás", amount:18450, icon:"basket", tone:coral},
+      {day:29, category:home, partner:"Bérbeadó", label:"Lakbér", amount:210000},
+      {day:28, category:utility, partner:"Áramszolgáltató", label:"Villanyszámla", amount:27600},
+      {day:25, category:transport, partner:"Közlekedési társaság", label:"Havi bérlet", amount:9500},
+      {day:24, category:grocery, partner:"Piaccsarnok", label:"Bevásárlás", amount:12980},
+      {day:22, category:shopping, partner:"Ruházati üzlet", label:"Ruha", amount:24900},
+      {day:20, category:utility, partner:"Gázszolgáltató", label:"Gázszámla", amount:14300},
+      {day:18, category:home, partner:"Társasház", label:"Közös költség", amount:36000}
     ],
     income:[
       {day:28, category:{name:"Egyéb bevétel", icon:"plus", tone:emerald}, label:"Fluvi demo ghost", amount:25000},
-      {day:10, category:{name:"Fizetés", icon:"plus", tone:emerald}, label:"Havi munkabér", amount:698000}
+      {day:10, category:{name:"Fizetés", icon:"plus", tone:emerald}, partner:"Munkáltató", label:"Havi munkabér", amount:698000}
     ]
   };
   const dining = {name:"Étkezés", icon:"bowl", tone:coral};
@@ -85,19 +86,19 @@
     budget:{title:"Havi kiadás", expenses:entries.expense},
     mind:{title:"Havi pontszám", score:80, caption:"Tudatos költés", expenses:[
       entries.expense[0],
-      {day:29,category:transport,label:"Bérlet, tömegközlekedés",amount:9500},
-      {day:27,category:{...dining,name:"Vendéglátás"},label:"Ebéd a városban",amount:6290},
-      {day:26,category:shopping,label:"Ruházat, kiegészítők",amount:24990},
+      {day:29,category:transport,partner:"Közlekedési társaság",label:"Bérlet, tömegközlekedés",amount:9500},
+      {day:27,category:{...dining,name:"Vendéglátás"},partner:"Subway",label:"Ebéd a városban",amount:6290},
+      {day:26,category:shopping,partner:"Ruházati üzlet",label:"Ruházat, kiegészítők",amount:24990},
       {day:24,category:{name:"Szórakozás",icon:"list",tone:coral},label:"Mozi",amount:4800},
-      {day:22,category:health,label:"Gyógyszertár",amount:7890},
-      {day:19,category:home,label:"Rezsi (áram, víz)",amount:32650}
+      {day:22,category:health,partner:"Gyógyszertár",label:"Gyógyszertár",amount:7890},
+      {day:19,category:home,partner:"Társasház",label:"Rezsi (áram, víz)",amount:32650}
     ]},
     balance:{title:"Havi egyenleg", amount:`+${money(101200)}`, expenses:[
       entries.expense[0],
-      {day:30,category:dining,label:"Ebéd, kávé",amount:6190},
-      {day:29,category:transport,label:"Bérlet, tömegközlekedés",amount:9500},
-      {day:28,category:home,label:"Közös költség",amount:47800,tone:coral},
-      {day:27,category:health,label:"Gyógyszertár",amount:5290},
+      {day:30,category:dining,partner:"Subway",label:"Ebéd, kávé",amount:6190},
+      {day:29,category:transport,partner:"Közlekedési társaság",label:"Bérlet, tömegközlekedés",amount:9500},
+      {day:28,category:home,partner:"Társasház",label:"Közös költség",amount:47800,tone:coral},
+      {day:27,category:health,partner:"Gyógyszertár",label:"Gyógyszertár",amount:5290},
       {day:26,category:{name:"Sport",icon:"trend",tone:coral},label:"Edzőterem bérlet",amount:12900},
       {day:25,category:{name:"Oktatás",icon:"list",tone:coral},label:"Online kurzus",amount:8990},
       {day:24,category:{name:"Egyéb",icon:"bag",tone:coral},label:"Apró kiadás",amount:3200}
@@ -118,8 +119,8 @@
     totals:{income:credit.amount,expense:dailyExpense},
     income:[{day:15,time:"09:00",category:{name:"Bevétel",icon:"plus",tone:emerald},label:"Demo jóváírás",amount:credit.amount}],
     expenses:[
-      {day:15,time:"12:00",category:grocery,label:"Napi bevásárlás",amount:-food.amount,icon:"basket",tone:coral},
-      {day:15,time:"18:00",category:transport,label:"Utazás",amount:-commute.amount}
+      {day:15,time:"12:00",category:grocery,partner:"Szupermarket",label:"Napi bevásárlás",amount:-food.amount,icon:"basket",tone:coral},
+      {day:15,time:"18:00",category:transport,partner:"Közlekedési társaság",label:"Utazás",amount:-commute.amount}
     ]
   });
 
@@ -287,16 +288,16 @@
   const cumulative = runningTotals(yearlyNet);
   const annualRecent = [
     {...entries.expense[0],month:12,day:12},
-    {month:12,day:10,category:dining,label:"Ebéd, kávé",amount:6190},
-    {month:12,day:5,category:transport,label:"Bérlet, tömegközlekedés",amount:9500}
+    {month:12,day:10,category:dining,partner:"Subway",label:"Ebéd, kávé",amount:6190},
+    {month:12,day:5,category:transport,partner:"Közlekedési társaság",label:"Bérlet, tömegközlekedés",amount:9500}
   ];
   Object.assign(periods.year.views.balance,{totals:{income:sum(annualIncome),expense:sum(annualExpenses)},expenses:annualRecent});
   Object.assign(periods.year.views.mind,{
     totals:periods.year.views.balance.totals,
     expenses:[
-      {month:12,day:20,category:shopping,label:"Elektronikai üzlet",amount:421990},
-      {month:12,day:5,category:home,label:"Lakbér",amount:260000},
-      {month:12,day:3,category:grocery,label:"Élelmiszerbolt",amount:24860}
+      {month:12,day:20,category:shopping,partner:"Elektronikai üzlet",label:"Elektronikai üzlet",amount:421990},
+      {month:12,day:5,category:home,partner:"Bérbeadó",label:"Lakbér",amount:260000},
+      {month:12,day:3,category:grocery,partner:"Szupermarket",label:"Élelmiszerbolt",amount:24860}
     ]
   });
   Object.assign(periods.sum.views.balance,{
@@ -752,12 +753,12 @@
     const alternate = alternateMind[period];
     const views = {
       day:["Óránkénti hőtérkép","Költési ritmus","mind-day-clock","mind-day-bars","Költési ritmus"],
-      month:["Napi pontszámok","Költési ritmus","mind-month-calendar","mind-month-bars","Költési ritmus"],
-      year:[`Napi pontszámok · ${year}`,"Havi kártyák","mind-year-calendar","mind-year-cards","Havi kártyák"],
-      sum:["Havi átlagpontszámok","Évkártyák","mind-sum-history","mind-sum-cards","Évkártyák"]
+      month:["Hőtérkép","Költési ritmus","mind-month-calendar","mind-month-bars","Költési ritmus"],
+      year:["Hőtérkép","Havi kártyák","mind-year-calendar","mind-year-cards","Havi kártyák"],
+      sum:["Hőtérkép","Évkártyák","mind-sum-history","mind-sum-cards","Évkártyák"]
     };
     const [mainTitle, alternateTitle, mainId, alternateId, alternateLabel] = views[period];
-    const next = alternate ? (period === "year" ? "Hőtérkép" : mainTitle) : alternateLabel;
+    const next = alternate ? mainTitle : alternateLabel;
     const button = $(`mind-${period}-switch`);
     button.querySelector("span").textContent = next;
     button.setAttribute("aria-pressed",String(alternate));
@@ -1071,42 +1072,624 @@
 
   const search = $("search-items");
   const openSearch = $("open-search");
+  const openFilterCatalog = $("open-filter-catalog");
+  const toggleSnapshots = $("toggle-snapshots");
+  const transactionCount = $("transaction-count");
+  const transactionList = $("merleg-transactions");
+  const filterBar = $("ledger-filter-bar");
+  const filterChips = $("ledger-filter-chips");
+  const filterOverflow = $("ledger-filter-overflow");
+  const periodChips = $("ledger-period-chips");
+  const periodOverflow = $("ledger-period-overflow");
+  const filterMore = $("ledger-filter-more");
+  const filterClear = $("ledger-filter-clear");
+  const filterOptions = $("ledger-filter-options");
+  const filterPartners = $("ledger-filter-partners");
+  const filterDialog = $("ledger-filter-dialog");
+  const filterDialogTitle = $("ledger-filter-dialog-title");
+  const filterDialogClose = $("ledger-filter-dialog-close");
+  const filterDialogList = $("ledger-filter-dialog-list");
+  const filterSearch = $("ledger-filter-search");
+  const catalogTabs = $("ledger-catalog-tabs");
+  const queryTrigger = $("summary-query-trigger");
+  const summaryPill = queryTrigger.parentElement;
+  const periodQuery = original ? window.mountMerlegPeriodQuery(()=>{
+    renderLedger();
+    transactionList.scrollTop = 0;
+  }) : null;
+  const periodFolders = original ? window.mountMerlegPeriodFolders(periodQuery,element,icon,activateFolderSnapshots) : null;
+  const categoryFilters = {income:new Map(),expense:new Map()};
+  const filterKey = category => category.key ?? category.name;
+  const inlineOptionLimit = 3;
+  let filterOptionsView = null;
+  let partnerCategoryKey = null;
+  let filterDialogView;
+  let filterItems = [];
+  let filterCategories = new Map();
+
+  function fitFilterChips(row, overflow, label) {
+    overflow.hidden = true;
+    if (row.hidden) return;
+    const chips = [...row.querySelectorAll(".ledger-filter-chip")];
+    for (const chip of chips) {
+      chip.hidden = false;
+      chip.style.removeProperty("max-width");
+    }
+    const available = row.clientWidth;
+    const gap = parseFloat(getComputedStyle(row).columnGap);
+    const widths = chips.map(chip=>chip.getBoundingClientRect().width);
+    if (widths.reduce((width,total)=>width+total,0) + gap * (chips.length-1) <= available) return;
+
+    overflow.textContent = `+${chips.length}`;
+    overflow.hidden = false;
+    let remaining = available - overflow.getBoundingClientRect().width;
+    let shown = 0;
+    for (const width of widths) {
+      if (width + gap > remaining) break;
+      remaining -= width + gap;
+      shown++;
+    }
+    if (!shown && remaining - gap >= 52) {
+      chips[0].style.maxWidth = `${remaining-gap}px`;
+      shown = 1;
+    }
+    for (const chip of chips.slice(shown)) chip.hidden = true;
+    const hiddenCount = chips.length-shown;
+    overflow.textContent = `+${hiddenCount}`;
+    overflow.setAttribute("aria-label",`${hiddenCount} további ${label}`);
+  }
+
+  function fitAllFilterChips() {
+    fitFilterChips(periodChips,periodOverflow,"időszak");
+    fitFilterChips(filterChips,filterOverflow,"aktív szűrő");
+  }
+
+  function fitCatalogOptions() {
+    const browse = $("ledger-all-filter-pills");
+    if (!browse) return;
+    const gap = parseFloat(getComputedStyle(filterOptions).columnGap);
+    let remaining = filterOptions.clientWidth - browse.getBoundingClientRect().width;
+    for (const [index,chip] of [...filterOptions.querySelectorAll(".ledger-filter-chip")].entries()) {
+      chip.hidden = false;
+      chip.style.removeProperty("max-width");
+      if (!index) chip.style.maxWidth = `${Math.max(0,remaining-gap)}px`;
+      const width = chip.getBoundingClientRect().width + gap;
+      chip.hidden = width > remaining;
+      if (!chip.hidden) remaining -= width;
+    }
+  }
+
+  function focusCategoryFilter(key) {
+    if (filterDialog.open) {
+      (filterDialogList.querySelector(".ledger-filter-close") ?? filterDialogClose).focus({preventScroll:true});
+      return;
+    }
+    const active = [...filterChips.querySelectorAll(".ledger-filter-open")];
+    const button = active.find(item=>item.parentElement.dataset.filterKind === "category" && item.parentElement.dataset.category === key);
+    const visible = active.find(item=>!item.parentElement.hidden);
+    const overflowButton = filterOverflow.hidden ? null : filterOverflow;
+    const rowButton = transactionList.clientHeight > 0 ? transactionList.querySelector("button") : null;
+    const target = button?.parentElement.hidden ? overflowButton : button;
+    (target ?? visible ?? overflowButton ?? rowButton ?? openSearch).focus({preventScroll:true});
+  }
+
+  function findFilterOption(source, key, flow, partner) {
+    return source && [...source.querySelectorAll(".ledger-filter-chip-option")].find(chip=>
+      chip.dataset.category === key && chip.dataset.flow === flow && chip.dataset.partner === partner
+    )?.querySelector(".ledger-filter-open");
+  }
+
+  function toggleCategoryFilter(category, source, flow = direction) {
+    if (flow !== direction) selectDirection(flow);
+    const key = filterKey(category);
+    const filters = categoryFilters[direction];
+    if (filters.has(key)) {
+      filters.delete(key);
+      if (partnerCategoryKey === key) partnerCategoryKey = null;
+    } else filters.set(key,{category,partners:new Set()});
+    renderLedger();
+    transactionList.scrollTop = 0;
+    if (source === filterDialogList) {
+      (findFilterOption(source,key,flow) ?? filterSearch).focus({preventScroll:true});
+    } else if (source === filterOptions && !filterOptions.hidden) {
+      (filterOptions.querySelector(".ledger-filter-open") ?? $("ledger-all-filter-pills"))?.focus({preventScroll:true});
+    } else focusCategoryFilter(key);
+  }
+
+  function filterChip(filter) {
+    const {name,tone,kind = "category"} = filter;
+    const chip = element("div","ledger-filter-chip ledger-filter-chip-active");
+    chip.dataset.category = filterKey(filter);
+    chip.dataset.filterKind = kind;
+    chip.style.setProperty("--tone",tone);
+    chip.append(element("span","",name));
+    return chip;
+  }
+
+  function ledgerSnapshot(category, partner, flow = direction) {
+    return {kind:partner === undefined ? "category" : "partner",direction:flow,
+      category:{key:filterKey(category),name:category.name,tone:category.tone},partner};
+  }
+
+  function togglePartnerFilter(category, name, source, flow = direction) {
+    if (flow !== direction) selectDirection(flow);
+    const categoryKey = filterKey(category);
+    const filters = categoryFilters[direction];
+    const filter = filters.get(categoryKey) ?? {category,partners:new Set()};
+    if (filter.partners.has(name)) filter.partners.delete(name);
+    else filter.partners.add(name);
+    filters.set(categoryKey,filter);
+    renderLedger();
+    transactionList.scrollTop = 0;
+    const option = findFilterOption(source,categoryKey,flow,name);
+    if (option) option.focus({preventScroll:true});
+    else focusCategoryFilter(categoryKey);
+  }
+
+  function namesForPartnerFilter({category,partners}, items) {
+    const key = filterKey(category);
+    const names = new Set([...demo.partnerNames(category.key),...partners]);
+    for (const item of items) {
+      if (item.partner && filterKey(item.category) === key) names.add(item.partner);
+    }
+    return [...names];
+  }
+
+  function filterOption(category, source, selected, partner, flow = direction) {
+    const snapshot = ledgerSnapshot(category,partner,flow);
+    const name = partner ?? category.name;
+    const chip = filterChip({key:filterKey(category),name,tone:category.tone,kind:snapshot.kind});
+    chip.classList.add("ledger-filter-chip-option");
+    chip.dataset.flow = flow;
+    const open = element("button","ledger-filter-open",name);
+    open.type = "button";
+    open.title = name;
+    if (source === filterDialogList || partner !== undefined) open.setAttribute("aria-pressed",String(selected));
+    if (partner !== undefined) {
+      chip.dataset.partner = partner;
+      open.addEventListener("click",()=>togglePartnerFilter(category,partner,source,flow));
+    } else if (selected && filterDialogView?.kind !== "catalog") {
+      open.setAttribute("aria-disabled","true");
+      open.setAttribute("aria-label",`${name}, aktív szűrő`);
+    } else {
+      open.setAttribute("aria-label",`${name} ${selected ? "eltávolítása" : "hozzáadása"}`);
+      open.addEventListener("click",()=>toggleCategoryFilter(category,source,flow));
+    }
+    chip.replaceChildren(periodFolders.dragHandle(snapshot,source === filterDialogList),open);
+    return chip;
+  }
+
+  function browseFilterButton(id,label,open) {
+    const button = element("button","ledger-filter-action ledger-filter-browse",label);
+    button.id = id;
+    button.type = "button";
+    button.setAttribute("aria-haspopup","dialog");
+    button.setAttribute("aria-controls","ledger-filter-dialog");
+    button.addEventListener("click",open);
+    return button;
+  }
+
+  function renderFilterPartners(filters, items) {
+    const filter = filters.get(partnerCategoryKey);
+    const names = filter ? namesForPartnerFilter(filter,items) : [];
+    const available = names.filter(name=>!filter.partners.has(name));
+    const show = Boolean(filter) && (available.length > 0 || !names.length);
+    for (const button of filterChips.querySelectorAll('[data-filter-kind="category"] .ledger-filter-open')) {
+      button.setAttribute("aria-expanded",String(show && button.parentElement.dataset.category === partnerCategoryKey));
+    }
+    filterPartners.hidden = !show;
+    filterPartners.replaceChildren();
+    if (!show) return;
+    const {category} = filter;
+    filterPartners.setAttribute("aria-label",`${category.name} partnerei`);
+    for (const name of available.slice(0,inlineOptionLimit)) {
+      filterPartners.append(filterOption(category,filterPartners,false,name));
+    }
+    if (available.length > inlineOptionLimit) {
+      filterPartners.append(browseFilterButton("ledger-all-partners",`Összes partner (${format.format(names.length)})`,
+        ()=>showFilterDialog("partners",filterKey(category))));
+    }
+    if (!names.length) filterPartners.append(element("p","","Nincs partner a mintában."));
+  }
+
+  function filterCloseButton(name, remove) {
+    const close = element("button","ledger-filter-close","×");
+    close.type = "button";
+    close.setAttribute("aria-label",`${name} szűrő törlése`);
+    close.addEventListener("click",remove);
+    return close;
+  }
+
+  function activeCategoryChip(category, filters, items, inDialog = false) {
+    const key = filterKey(category);
+    const chip = filterChip(category);
+    const open = element("button","ledger-filter-open",category.name);
+    open.type = "button";
+    open.setAttribute("aria-controls",inDialog ? "ledger-filter-dialog-list" : "ledger-filter-partners");
+    open.addEventListener("click",()=>{
+      if (inDialog) {
+        showFilterDialog("partners",key);
+        return;
+      }
+      partnerCategoryKey = partnerCategoryKey === key ? null : key;
+      renderFilterPartners(filters,items);
+    });
+    chip.replaceChildren(periodFolders.dragHandle(ledgerSnapshot(category),inDialog),open,
+      filterCloseButton(category.name,()=>toggleCategoryFilter(category)));
+    return chip;
+  }
+
+  function activePartnerChip(category,name,inDialog = false) {
+    const key = filterKey(category);
+    const chip = filterChip({key,name,tone:category.tone,kind:"partner"});
+    chip.dataset.partner = name;
+    chip.prepend(periodFolders.dragHandle(ledgerSnapshot(category,name),inDialog));
+    chip.append(filterCloseButton(name,()=>togglePartnerFilter(category,name)));
+    return chip;
+  }
+
+  function activePeriodChip(snapshot, inDialog = false) {
+    const name = periodQuery.describe(snapshot);
+    const chip = filterChip({name,tone:"var(--green)",kind:"period"});
+    const open = element("button","ledger-filter-open");
+    open.type = "button";
+    open.title = name;
+    open.setAttribute("aria-label",`${name} szerkesztése`);
+    open.setAttribute("aria-haspopup","dialog");
+    open.setAttribute("aria-controls","period-query-dialog");
+    open.append(icon("cal"),element("span","",name));
+    open.addEventListener("click",()=>periodQuery.open(periodPicker.value,snapshot));
+    chip.replaceChildren(periodFolders.dragHandle({kind:"period",ranges:snapshot},inDialog),open,filterCloseButton(name,()=>{
+      periodQuery.remove(snapshot);
+      if (inDialog) focusCategoryFilter();
+      else focusPeriodFilter();
+    }));
+    return chip;
+  }
+
+  function focusPeriodFilter() {
+    const first = periodChips.querySelector(".ledger-filter-chip:not([hidden]) .ledger-filter-open");
+    (periodOverflow.hidden ? first ?? queryTrigger : periodOverflow).focus({preventScroll:true});
+  }
+
+  const normalizeFilterName = value => value.toLocaleLowerCase("hu").normalize("NFD").replace(/\p{M}/gu,"");
+
+  function buildFilterCatalog() {
+    const catalog = {expense:new Map(),income:new Map()};
+    function add(flow,category,partner) {
+      const key = filterKey(category);
+      const group = catalog[flow].get(key) ?? {category,partners:new Set(demo.partnerNames(category.key))};
+      if (partner) group.partners.add(partner);
+      catalog[flow].set(key,group);
+    }
+    for (const category of categories) add("expense",category);
+    for (const {views,income} of Object.values(periods)) {
+      for (const item of income ?? []) add("income",item.category,item.partner);
+      for (const view of Object.values(views)) {
+        for (const item of view.expenses ?? []) add("expense",item.category,item.partner);
+        for (const item of view.income ?? []) add("income",item.category,item.partner);
+      }
+    }
+    return catalog;
+  }
+
+  function renderFilterCatalog({catalog,catalogView,flows}, query) {
+    for (const tab of catalogTabs.querySelectorAll("button")) {
+      tab.setAttribute("aria-pressed",String(tab.dataset.catalogView === catalogView));
+    }
+    for (const flow of flows) {
+      const section = element("div","ledger-catalog-section");
+      const heading = element("h3","",flow === "income" ? "Bevétel" : "Kiadás");
+      const active = categoryFilters[flow];
+      if (catalogView === "categories") {
+        const chips = element("div","ledger-catalog-chips");
+        for (const [key,{category}] of catalog[flow]) {
+          if (normalizeFilterName(category.name).includes(query)) {
+            chips.append(filterOption(category,filterDialogList,active.has(key),undefined,flow));
+          }
+        }
+        if (chips.childElementCount) section.append(chips);
+      } else {
+        for (const [key,{category,partners}] of catalog[flow]) {
+          const chips = element("div","ledger-catalog-chips");
+          for (const partner of partners) {
+            if (normalizeFilterName(`${category.name} ${partner}`).includes(query)) {
+              chips.append(filterOption(category,filterDialogList,active.get(key)?.partners.has(partner) ?? false,partner,flow));
+            }
+          }
+          if (chips.childElementCount) section.append(element("h4","",category.name),chips);
+        }
+      }
+      if (section.childElementCount) {
+        section.prepend(heading);
+        filterDialogList.append(section);
+      }
+    }
+  }
+
+  function renderFilterDialog() {
+    const filters = categoryFilters[direction];
+    const scrollTop = filterDialogList.scrollTop;
+    filterDialogList.replaceChildren();
+    if (filterDialogView.kind === "periods") {
+      for (const snapshot of periodQuery.snapshots) filterDialogList.append(activePeriodChip(snapshot,true));
+      if (!filterDialogList.firstElementChild) filterDialogList.append(element("p","","Nincs aktív időszak."));
+    } else if (filterDialogView.kind === "active") {
+      for (const {category,partners} of filters.values()) {
+        filterDialogList.append(activeCategoryChip(category,filters,filterItems,true));
+        for (const name of partners) filterDialogList.append(activePartnerChip(category,name,true));
+      }
+      if (!filterDialogList.firstElementChild) filterDialogList.append(element("p","","Nincs aktív szűrő."));
+    } else {
+      const query = normalizeFilterName(filterSearch.value.trim());
+      if (filterDialogView.kind === "catalog") {
+        renderFilterCatalog(filterDialogView,query);
+      } else if (filterDialogView.kind === "categories") {
+        for (const [key,category] of filterCategories) {
+          if (normalizeFilterName(category.name).includes(query)) filterDialogList.append(filterOption(category,filterDialogList,filters.has(key)));
+        }
+      } else {
+        const filter = filters.get(filterDialogView.key);
+        if (filter) for (const name of namesForPartnerFilter(filter,filterItems)) {
+          if (normalizeFilterName(name).includes(query)) filterDialogList.append(filterOption(filter.category,filterDialogList,filter.partners.has(name),name));
+        }
+      }
+      if (!filterDialogList.firstElementChild) filterDialogList.append(element("p","","Nincs találat."));
+    }
+    filterDialogList.scrollTop = scrollTop;
+  }
+
+  function showFilterDialog(kind, key) {
+    filterDialogView = {kind,key};
+    if (kind === "catalog") {
+      filterDialogView.catalog = buildFilterCatalog();
+      filterDialogView.catalogView = "categories";
+      filterDialogView.flows = [direction,direction === "expense" ? "income" : "expense"];
+    }
+    filterDialog.dataset.view = kind;
+    catalogTabs.hidden = kind !== "catalog";
+    filterSearch.hidden = kind === "active" || kind === "periods";
+    filterSearch.value = "";
+    const searchLabel = {catalog:"Keresés a szűrőpillek között",categories:"Keresés a kategóriák között",
+      partners:"Keresés a partnerek között"}[kind] ?? "Keresés a szűrők között";
+    filterSearch.placeholder = searchLabel;
+    filterSearch.setAttribute("aria-label",searchLabel);
+    filterDialogTitle.textContent = kind === "partners" ? `${categoryFilters[direction].get(key).category.name} partnerei`
+      : {catalog:"Szűrőpillek",categories:"Összes kategória",active:"Aktív szűrők",periods:"Aktív időszakok"}[kind];
+    renderFilterDialog();
+    filterDialogList.scrollTop = 0;
+    if (!filterDialog.open) filterDialog.showModal();
+    (kind === "catalog" ? catalogTabs.firstElementChild : filterSearch.hidden ? filterDialogClose : filterSearch).focus({preventScroll:true});
+  }
+
+  function renderCategoryFilters(matching, filters, items) {
+    filterItems = items;
+    filterCategories = new Map(matching.map(({category})=>[filterKey(category),category]));
+    const available = [...filterCategories].filter(([key])=>!filters.has(key));
+    const hasFilters = filters.size > 0 || periodQuery.snapshots.length > 0;
+    filterBar.hidden = !hasFilters;
+    filterMore.hidden = !hasFilters || !available.length;
+    filterClear.hidden = !hasFilters;
+    filterChips.hidden = !filters.size;
+    periodChips.hidden = !periodQuery.snapshots.length;
+    if (filterMore.hidden && filterOptionsView === "quick") filterOptionsView = null;
+    filterMore.setAttribute("aria-expanded",String(!expanded && filterOptionsView === "quick"));
+    openFilterCatalog.setAttribute("aria-expanded",String(!expanded && filterOptionsView === "catalog"));
+    filterOptions.hidden = !filterOptionsView;
+    filterOptions.dataset.view = filterOptionsView ?? "";
+    periodChips.replaceChildren(...periodQuery.snapshots.map(snapshot=>activePeriodChip(snapshot)),periodOverflow);
+    filterChips.replaceChildren();
+    for (const {category,partners} of filters.values()) {
+      filterChips.append(activeCategoryChip(category,filters,items));
+      for (const name of partners) filterChips.append(activePartnerChip(category,name));
+    }
+    filterChips.append(filterOverflow);
+    fitAllFilterChips();
+    renderFilterPartners(filters,items);
+    if (filterDialog.open) renderFilterDialog();
+    filterOptions.replaceChildren();
+    if (filterOptionsView === "catalog") {
+      const candidates = new Map(filterCategories);
+      for (const [key,{category}] of buildFilterCatalog()[direction]) {
+        if (!candidates.has(key)) candidates.set(key,category);
+      }
+      for (const [,category] of [...candidates].filter(([key])=>!filters.has(key)).slice(0,inlineOptionLimit)) {
+        filterOptions.append(filterOption(category,filterOptions,false));
+      }
+      const browse = browseFilterButton("ledger-all-filter-pills","Összes",()=>showFilterDialog("catalog"));
+      browse.setAttribute("aria-label","Összes szűrőpill");
+      filterOptions.append(browse);
+      fitCatalogOptions();
+    } else if (filterOptionsView === "quick") {
+      for (const [,category] of available.slice(0,inlineOptionLimit)) {
+        filterOptions.append(filterOption(category,filterOptions,false));
+      }
+      if (available.length > inlineOptionLimit) {
+        filterOptions.append(browseFilterButton("ledger-all-categories",`Összes kategória (${format.format(filterCategories.size)})`,
+          ()=>showFilterDialog("categories")));
+      }
+    }
+  }
+
+  if (original) {
+    openFilterCatalog.hidden = false;
+    openFilterCatalog.addEventListener("click",()=>{
+      filterOptionsView = !expanded && filterOptionsView === "catalog" ? null : "catalog";
+      if (expanded) handle.click();
+      else renderLedger();
+    });
+    for (const tab of catalogTabs.querySelectorAll("button")) {
+      tab.addEventListener("click",()=>{
+        filterDialogView.catalogView = tab.dataset.catalogView;
+        renderFilterDialog();
+        filterDialogList.scrollTop = 0;
+      });
+    }
+    queryTrigger.hidden = false;
+    queryTrigger.addEventListener("click",()=>periodQuery.open(periodPicker.value));
+    $("period-query-dialog").addEventListener("close",()=>{
+      if (filterDialog.open) focusCategoryFilter();
+      else if (document.activeElement === document.body) queryTrigger.focus({preventScroll:true});
+    });
+    filterBar.before(transactionCount,search);
+    const chipObserver = new ResizeObserver(fitAllFilterChips);
+    chipObserver.observe(periodChips);
+    chipObserver.observe(filterChips);
+    new ResizeObserver(fitCatalogOptions).observe(filterOptions);
+    periodOverflow.addEventListener("click",()=>showFilterDialog("periods"));
+    filterOverflow.addEventListener("click",()=>showFilterDialog("active"));
+    filterDialogClose.addEventListener("click",()=>filterDialog.close());
+    filterDialog.addEventListener("keydown",event=>{
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      filterDialog.close();
+    });
+    filterDialog.addEventListener("close",()=>{
+      const {kind,key} = filterDialogView;
+      if (kind === "catalog") {
+        ($("ledger-all-filter-pills") ?? openFilterCatalog).focus({preventScroll:true});
+        return;
+      }
+      if (kind === "periods") {
+        focusPeriodFilter();
+        return;
+      }
+      const browse = kind === "categories" ? $("ledger-all-categories")
+        : kind === "partners" && partnerCategoryKey === key ? $("ledger-all-partners") : null;
+      if (browse) browse.focus({preventScroll:true});
+      else if (kind === "categories" && !filterMore.hidden) filterMore.focus({preventScroll:true});
+      else if (!filterOverflow.hidden) filterOverflow.focus({preventScroll:true});
+      else focusCategoryFilter(key);
+    });
+    filterSearch.addEventListener("input",()=>{
+      renderFilterDialog();
+      filterDialogList.scrollTop = 0;
+    });
+    filterMore.addEventListener("click",()=>{
+      filterOptionsView = filterOptionsView === "quick" ? null : "quick";
+      renderLedger();
+    });
+    filterClear.addEventListener("click",()=>{
+      categoryFilters[direction].clear();
+      partnerCategoryKey = null;
+      if (periodQuery.snapshots.length) periodQuery.clear();
+      else renderLedger();
+      transactionList.scrollTop = 0;
+      focusCategoryFilter();
+    });
+  }
+
+  function activateFolderSnapshots(snapshots) {
+    const directions = new Set();
+    const dates = [];
+    let activated = 0;
+    for (const {kind,direction:flow,category,partner,ranges} of snapshots) {
+      if (kind === "period") {
+        dates.push(ranges);
+        continue;
+      }
+      directions.add(flow);
+      const filters = categoryFilters[flow];
+      const key = filterKey(category);
+      let filter = filters.get(key);
+      if (!filter) {
+        filter = {category,partners:new Set()};
+        filters.set(key,filter);
+        if (kind === "category") activated++;
+      }
+      if (kind === "partner" && !filter.partners.has(partner)) {
+        filter.partners.add(partner);
+        activated++;
+      }
+    }
+    if (directions.size && !directions.has(direction)) {
+      if (filterDialog.open) filterDialog.close();
+      selectDirection(directions.values().next().value);
+    }
+    const dateCount = periodQuery.activate(dates);
+    if (!dateCount) {
+      renderLedger();
+      transactionList.scrollTop = 0;
+    }
+    return activated + dateCount;
+  }
+
+  function customPeriodItems(income) {
+    const byTransaction = new Map();
+    for (const period of Object.values(periods)) {
+      const view = period.views[mode];
+      const entries = income ? view.income ?? period.income : view.expenses;
+      for (const entry of entries ?? []) {
+        const entryYear = entry.year ?? year;
+        const entryMonth = entry.month ?? 5;
+        if (!periodQuery.includes(entryYear,entryMonth,entry.day)) continue;
+        const timestamp = Date.UTC(entryYear,entryMonth-1,entry.day);
+        const key = JSON.stringify([timestamp,entry.time,filterKey(entry.category),entry.partner,entry.label,entry.amount]);
+        byTransaction.set(key,{entry,timestamp});
+      }
+    }
+    return [...byTransaction.values()].sort((a,b)=>b.timestamp-a.timestamp).map(({entry})=>entry);
+  }
+
   function renderLedger() {
     const income = direction === "income";
     const periodKey = periodPicker.value;
     const period = periods[periodKey];
     const view = period.views[mode];
     const query = search.value.trim().toLocaleLowerCase("hu");
-    const group = income ? (view?.income ?? period.income) : view?.expenses;
-    const matching = (group ?? []).filter(item => `${item.category.name} ${item.label}`.toLocaleLowerCase("hu").includes(query));
-    const rows = matching;
-    $("transaction-count").textContent = `${format.format(rows.length)} tétel`;
+    const customPeriod = Boolean(periodQuery?.snapshots.length);
+    const group = customPeriod ? customPeriodItems(income) : income ? (view?.income ?? period.income) : view?.expenses;
+    const items = group ?? [];
+    const matching = items.filter(item => `${item.category.name} ${item.label}`.toLocaleLowerCase("hu").includes(query));
+    const filters = categoryFilters[direction];
+    const rows = filters.size ? matching.filter(({category,partner})=>{
+      const filter = filters.get(filterKey(category));
+      return filter && (!filter.partners.size || filter.partners.has(partner));
+    }) : matching;
+    if (original) {
+      summaryPill.toggleAttribute("data-custom-period",customPeriod);
+      renderCategoryFilters(matching,filters,items);
+    }
+    transactionCount.textContent = `${format.format(rows.length)} tétel`;
     const totals = view?.totals ?? period.totals;
-    const total = mode === "budget" && !income ? budgetTotals[periodKey] : totals?.[direction];
+    const total = customPeriod || filters.size ? rows.reduce((sum,entry)=>sum+entry.amount,0)
+      : mode === "budget" && !income ? budgetTotals[periodKey] : totals?.[direction];
     $("month-total").textContent = total === undefined ? "—" : money(total);
-    const list = $("merleg-transactions");
-    list.replaceChildren();
-    if (!rows.length) list.append(element("li", "empty", group ? "Nincs találat." : "Ehhez az időtávhoz még nincs tranzakciós mintaadat."));
+    transactionList.replaceChildren();
+    if (!rows.length) transactionList.append(element("li", "empty", group ? "Nincs találat." : "Ehhez az időtávhoz még nincs tranzakciós mintaadat."));
     for (const entry of rows) {
       const row = element("li", "transaction");
-      const date = new Date(Date.UTC(year,(entry.month ?? 5)-1,entry.day));
-      const day = element("time", "", entry.time ?? shortDate.format(date));
+      const date = new Date(Date.UTC(entry.year ?? year,(entry.month ?? 5)-1,entry.day));
+      const day = element("time", "", customPeriod ? `${date.getUTCFullYear()}. ${shortDate.format(date)}` : entry.time ?? shortDate.format(date));
       day.dateTime = date.toISOString().slice(0,10) + (entry.time ? `T${entry.time}` : "");
-      const mark = element("span", "transaction-mark");
+      const mark = element(original ? "button" : "span", "transaction-mark");
       mark.style.setProperty("--tone", hybrid ? entry.category.tone : entry.tone ?? entry.category.tone);
       mark.append(icon(entry.icon ?? entry.category.icon));
+      if (original) {
+        mark.type = "button";
+        mark.setAttribute("aria-label",`${entry.category.name} szűrő`);
+        mark.setAttribute("aria-pressed",String(filters.has(filterKey(entry.category))));
+        mark.setAttribute("aria-controls","merleg-transactions");
+        mark.addEventListener("click",()=>toggleCategoryFilter(entry.category));
+      }
       const copy = element("span", "transaction-text");
       copy.append(element("strong", "", entry.category.name), element("small", "", entry.label));
       const amount = element("strong", income ? "transaction-amount positive" : "transaction-amount", `${income ? "+" : "−"}${money(entry.amount)}`);
       row.append(day, mark, copy, amount);
-      list.append(row);
+      transactionList.append(row);
     }
   }
 
   const tabs = [...document.querySelectorAll("[data-ledger]")];
+  function selectDirection(next) {
+    direction = next;
+    if (filterOptionsView === "quick") filterOptionsView = null;
+    partnerCategoryKey = null;
+    for (const tab of tabs) tab.setAttribute("aria-pressed",String(tab.dataset.ledger === direction));
+  }
+
   for (const button of tabs) button.addEventListener("click", () => {
-    direction = button.dataset.ledger;
-    for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab === button));
+    selectDirection(button.dataset.ledger);
     renderLedger();
   });
   openSearch.addEventListener("click", () => {
@@ -1120,7 +1703,8 @@
   });
   search.addEventListener("input", renderLedger);
   const modes = [...document.querySelectorAll("[role=tab][data-mode]")];
-  const compactMode = hybrid || requestedLayout === "brand-icon" || requestedLayout === "headline-icon";
+  const headlineModeSwitch = original || requestedLayout === "headline-icon";
+  const compactMode = hybrid || headlineModeSwitch || requestedLayout === "brand-icon";
   const compactSwitch = $("compact-mode-switch");
   $("merleg").dataset.preset = design?.id ?? "original";
   if (requestedLayout !== "original" && layoutDesigns.find(requestedLayout)) $("merleg").dataset.layout = requestedLayout;
@@ -1129,10 +1713,17 @@
   }
   if (!$("merleg").hasAttribute("data-layout")) {
     const ledger = document.querySelector(".ledger");
-    new ResizeObserver(() => {
-      const height = document.querySelector(".ledger-heading").getBoundingClientRect().bottom - ledger.getBoundingClientRect().top;
+    const boundary = original ? transactionCount : document.querySelector(".ledger-heading");
+    const observer = new ResizeObserver(() => {
+      const bottom = original && !search.hidden
+        ? search.getBoundingClientRect().bottom + parseFloat(getComputedStyle(search).marginBottom)
+        : boundary.getBoundingClientRect().bottom;
+      const height = bottom - ledger.getBoundingClientRect().top;
       $("merleg").style.setProperty("--ledger-preview-height", `${height}px`);
-    }).observe(ledger);
+    });
+    observer.observe(ledger);
+    observer.observe(boundary);
+    if (original) observer.observe(search);
   }
   if ([...periodPicker.options].some(option => option.value === previewParams.get("period"))) {
     periodPicker.value = previewParams.get("period");
@@ -1155,7 +1746,8 @@
   if (compactMode) {
     modes[0].parentElement.hidden = true;
     compactSwitch.hidden = false;
-    if (requestedLayout === "headline-icon") document.querySelector(".headline").append(compactSwitch);
+    if (headlineModeSwitch) document.querySelector(".headline").append(compactSwitch);
+    if (original) $("merleg-mode").setAttribute("role","region");
   }
   const panels = [...document.querySelectorAll("[data-mode-details]")];
   const activePanel = () => panels.find(panel => panel.dataset.modeDetails === mode && panel.dataset.periodDetails.split(" ").includes(periodPicker.value));
@@ -1343,9 +1935,34 @@
     });
   }
   const handle = $("merleg-toggle");
+  function updateSnapshotToggle() {
+    const visible = !expanded && !periodFolders.tray.hidden;
+    const label = visible ? "Snapshotmappák elrejtése" : "Snapshotmappák megjelenítése";
+    toggleSnapshots.setAttribute("aria-expanded",String(visible));
+    toggleSnapshots.setAttribute("aria-label",label);
+    toggleSnapshots.title = label;
+    periodFolders.overflowTray.hidden = periodFolders.tray.hidden;
+  }
+
+  if (original) {
+    toggleSnapshots.hidden = false;
+    toggleSnapshots.addEventListener("click",()=>{
+      periodFolders.tray.hidden = !expanded && !periodFolders.tray.hidden;
+      if (expanded) handle.click();
+      else updateSnapshotToggle();
+    });
+  }
   if (previewParams.get("collapsed") === "1") handle.setAttribute("aria-expanded","false");
   window.mountBudgetDisclosure(handle, $("merleg-expanded"), value => {
     expanded = value;
+    if (original) {
+      const filterControls = [filterBar,filterOptions,periodFolders.tray];
+      if (value && filterControls.some(control=>control.contains(document.activeElement))) {
+        handle.focus({preventScroll:true});
+      }
+      for (const control of filterControls) control.inert = value;
+      updateSnapshotToggle();
+    }
     renderLedger();
   });
   $("nav-analysis").addEventListener("click", () => {
