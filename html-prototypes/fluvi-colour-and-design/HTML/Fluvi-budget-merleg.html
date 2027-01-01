@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mérleg · Budget</title>
   <link rel="stylesheet" href="Fluvi-budget-metrics.css">
-  <link rel="stylesheet" href="Fluvi-budget-merleg.css?v=mind-year-spacing">
+  <link rel="stylesheet" href="Fluvi-budget-merleg.css?v=balance-year-comparison-format">
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -105,7 +105,7 @@
             <section class="time-chart" data-mode-details="mind" data-period-details="day" aria-labelledby="mind-day-title" hidden>
               <div class="mind-visual" id="mind-day-visual">
                 <div class="mind-view-heading">
-                  <h2 id="mind-day-title">Óránkénti hőtérkép</h2>
+                  <h2 id="mind-day-title">Hőtérkép</h2>
                   <button class="mind-view-toggle" type="button" id="mind-day-switch" aria-pressed="false" aria-controls="mind-day-clock mind-day-bars"><span>Költési ritmus</span><b aria-hidden="true">⇄</b></button>
                 </div>
                 <svg class="mind-clock" id="mind-day-clock" viewBox="0 0 240 240" role="img" aria-label="A nap 24 órájának költési hőtérképe"></svg>
@@ -129,15 +129,12 @@
                 <h3>Pénzügyi momentum</h3>
                 <div class="momentum-periods" id="momentum-periods"></div>
               </div>
-              <div class="daily-balance-heading">
+              <div class="balance-chart-heading">
                 <h2 id="balance-day-title">Napi hatás</h2>
-                <span aria-hidden="true">⇄</span>
-              </div>
-              <div class="compass-status" id="daily-compass-status" hidden>
-                <b>Stabil építkezés</b><span>Bevétel <strong>+12%</strong></span><span>Kiadás <strong>−8%</strong></span>
+                <button class="mind-view-toggle" id="balance-day-switch" type="button" aria-controls="balance-day-visual"><span>A napi pénzút</span><b aria-hidden="true">⇄</b></button>
               </div>
               <div class="daily-balance-visual" id="balance-day-visual"></div>
-              <button type="button" class="daily-balance-switch" id="balance-day-switch" aria-label="Következő Napi Balance ábra" aria-controls="balance-day-visual"></button>
+              <div class="balance-page-dots" id="balance-day-chart-dots" aria-hidden="true"></div>
             </section>
             <section class="balance-breakdown" data-mode-details="balance" data-period-details="month" aria-labelledby="balance-chart-title" hidden>
               <div class="balance-summary" id="balance-month-summary">
@@ -150,11 +147,15 @@
                 </div>
               </div>
               <div class="balance-month-chart">
-                <div class="balance-title">
+                <div class="balance-chart-heading">
                   <h2 id="balance-chart-title">Egyenleg alakulása</h2>
+                  <button class="mind-view-toggle" id="balance-month-chart-switch" type="button" aria-controls="balance-chart"><span>Napi nettó</span><b aria-hidden="true">⇄</b></button>
                 </div>
-                <svg class="balance-chart" id="balance-chart" role="img" aria-label="A májusi egyenleg 0 forintról 101 200 forintra nőtt."></svg>
-                <button class="balance-summary-switch" id="balance-month-chart-switch" type="button" aria-controls="balance-chart"></button>
+                <div class="balance-chart-frame">
+                  <button class="balance-average-toggle" id="balance-month-average" type="button" aria-pressed="false" aria-controls="balance-chart" hidden><i aria-hidden="true"></i>Átlagvonal</button>
+                  <svg class="balance-chart" id="balance-chart" role="img" aria-label="A májusi egyenleg 0 forintról 101 200 forintra nőtt."></svg>
+                </div>
+                <div class="balance-page-dots" id="balance-month-chart-dots" aria-hidden="true"></div>
               </div>
             </section>
             <section class="time-chart balance-year" data-mode-details="balance" data-period-details="year sum" aria-labelledby="balance-year-title" hidden>
@@ -163,16 +164,30 @@
                   <div class="annual-income"><span id="balance-income-caption">Éves bevétel</span><strong id="balance-year-income"></strong></div>
                   <div class="annual-expense">
                     <div class="annual-spent"><span id="balance-expense-caption">Éves kiadás</span><strong id="balance-year-expense"></strong></div>
-                    <span class="annual-gap" id="balance-year-gap"></span>
+                    <span class="annual-gap"><span id="balance-year-gap"></span></span>
                   </div>
                 </div>
               </div>
-              <button type="button" id="balance-year-switch" aria-label="Havi nettó grafikon megjelenítése" aria-controls="balance-year-bars">
-                <span class="annual-plot-title">
-                  <b id="balance-year-title">Havi bevétel és kiadás</b><span id="balance-year-legend">Bevétel / Kiadás</span>
-                </span>
-                <svg class="bar-plot" id="balance-year-bars" viewBox="0 0 382 153" role="img" aria-label="Az év 12 hónapjának bevétele és kiadása"></svg>
-              </button>
+              <div class="balance-year-chart">
+                <div class="balance-chart-heading">
+                  <div class="balance-year-heading-copy">
+                    <h2 id="balance-year-title">Nettó egyenleg alakulása</h2>
+                    <span id="balance-year-legend" hidden></span>
+                  </div>
+                  <button class="mind-view-toggle" id="balance-year-switch" type="button" aria-controls="balance-year-bars"><span>Havi bevétel és kiadás</span><b aria-hidden="true">⇄</b></button>
+                </div>
+                <div class="balance-chart-frame">
+                  <button class="balance-average-toggle" id="balance-year-average" type="button" aria-pressed="false" aria-controls="balance-year-bars" hidden><i aria-hidden="true"></i>Átlagvonal</button>
+                  <div class="balance-year-plot" id="balance-year-plot">
+                    <svg class="bar-plot balance-fixed-axis" id="balance-year-axis" aria-hidden="true" preserveAspectRatio="none" hidden></svg>
+                    <div class="balance-year-scroll" id="balance-year-scroll">
+                      <svg class="bar-plot" id="balance-year-bars" viewBox="0 0 382 153" role="img" aria-label="Az év elejétől kumulált nettó egyenleg hónapról hónapra."></svg>
+                    </div>
+                    <svg class="bar-plot balance-fixed-total" id="balance-year-total" role="img" aria-label="Összesített nettó" preserveAspectRatio="none" hidden></svg>
+                  </div>
+                </div>
+                <div class="balance-page-dots" id="balance-year-chart-dots" aria-hidden="true"></div>
+              </div>
             </section>
             <div class="score-scale mind-bottom-scale" id="mind-score-scale" role="img" aria-label="Mind-pontszámskála 0-tól 100-ig" hidden>
               <b>0</b><i></i><b>100</b>
@@ -289,6 +304,13 @@
   <template id="balance-summary-pages">
     <div class="balance-summary-stats" data-summary-page="change" hidden>
       <h3 data-summary-field="comparison"></h3>
+      <div class="balance-year-comparison" role="group" aria-label="Évek összehasonlítása" hidden>
+        <span aria-hidden="true">A</span>
+        <select aria-label="Vizsgált év"></select>
+        <span aria-hidden="true">év a</span>
+        <select aria-label="Viszonyítási év"></select>
+        <span aria-hidden="true">évhez képest</span>
+      </div>
       <dl class="balance-summary-rows">
         <dt>Bevétel</dt><dd data-summary-field="income-rate"></dd><dd data-summary-field="income-change"></dd>
         <dt>Kiadás</dt><dd data-summary-field="expense-rate"></dd><dd data-summary-field="expense-change"></dd>
@@ -305,24 +327,29 @@
       </div>
     </div>
     <div class="balance-summary-stats" data-summary-page="extremes" hidden>
-      <h3>Szélső napok</h3>
+      <h3 data-summary-field="extremes-title"></h3>
       <dl class="balance-summary-rows">
-        <dt>Legjobb nap</dt><dd><time data-summary-field="best-date"></time></dd><dd data-summary-field="best-value"></dd>
-        <dt>Legrosszabb nap</dt><dd><time data-summary-field="worst-date"></time></dd><dd data-summary-field="worst-value"></dd>
+        <dt data-summary-field="best-label"></dt><dd><time data-summary-field="best-date"></time></dd><dd data-summary-field="best-value"></dd>
+        <dt data-summary-field="worst-label"></dt><dd><time data-summary-field="worst-date"></time></dd><dd data-summary-field="worst-value"></dd>
       </dl>
     </div>
     <button class="balance-summary-switch" type="button">
       <span class="balance-summary-switch-mark" aria-hidden="true">⇄</span>
     </button>
   </template>
+  <span class="merleg-chart-guide merleg-chart-guide-vertical" id="merleg-chart-guide" aria-hidden="true" hidden></span>
+  <span class="merleg-chart-guide merleg-chart-guide-horizontal" id="merleg-chart-guide-horizontal" aria-hidden="true" hidden></span>
+  <span class="merleg-chart-tip-anchor" id="merleg-chart-tip-anchor" aria-hidden="true" hidden></span>
+  <button class="merleg-chart-tip" id="merleg-chart-tip" type="button" aria-description="Infódoboz bezárása" hidden><span id="merleg-chart-tip-text" role="status"></span></button>
   <script src="Fluvi-header-data.js"></script>
   <script src="Fluvi-budget-demo.js?v=original-fastfilter-overflow"></script>
   <script src="Fluvi-budget-disclosure.js"></script>
   <script src="Fluvi-layout-designs.js?v=tall-header-20261231"></script>
-  <script src="Fluvi-budget-merleg-daily.js"></script>
-  <script src="Fluvi-mind-clock.js?v=mind-heatmap-clock-20261231"></script>
+  <script src="Fluvi-merleg-chart-tips.js?v=dismiss-chart-tip"></script>
+  <script src="Fluvi-budget-merleg-daily.js?v=balance-page-dots"></script>
+  <script src="Fluvi-mind-clock.js?v=point-tooltips"></script>
   <script src="Fluvi-merleg-period-query.js?v=folders"></script>
   <script src="Fluvi-merleg-period-folders.js?v=mixed-queries"></script>
-  <script src="Fluvi-budget-merleg.js?v=mind-heatmap-labels"></script>
+  <script src="Fluvi-budget-merleg.js?v=balance-year-comparison-format"></script>
 </body>
 </html>

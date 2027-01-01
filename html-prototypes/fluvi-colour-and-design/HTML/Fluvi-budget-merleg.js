@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
+  const chartTips = window.fluviMerlegChartTips;
   const format = new Intl.NumberFormat("hu-HU", {useGrouping:"always"});
   const money = amount => `${format.format(amount)} Ft`;
   const previewParams = new URLSearchParams(location.search);
@@ -157,6 +158,7 @@
     const day = element("div", "calendar-day");
     day.style.setProperty("--score-background", dayColor(score));
     day.setAttribute("aria-label", `Május ${index + 1}.: ${score} pont`);
+    chartTips.mark(day,`máj. ${index+1}.\n${score} pont`);
     day.append(element("small", "", `${index + 1}.`));
     $("mind-days").append(day);
   }
@@ -196,7 +198,7 @@
         const cell = element("i", "year-cell");
         if (day) {
           cell.dataset.date = day.date.toISOString().slice(0,10);
-          cell.title = `${shortDate.format(day.date)} · ${day.score} pont`;
+          chartTips.mark(cell,`${shortDate.format(day.date)}\n${day.score} pont`);
           cell.style.setProperty("--day-color", dayColor(day.score));
         }
         grid.append(cell);
@@ -209,16 +211,24 @@
 
   const balanceChart = $("balance-chart");
   const balanceMonth = 4;
+  const balanceAverageVisible = {month:false,year:false,sum:false};
+  const balanceAverageDescriptions = {
+    month:"Az előző három hónap átlagos nettója napi ütemben",
+    year:"Az előző három év azonos hónapjainak átlagos kumulált nettója",
+    sum:"Az előző három év átlagos nettója éves ütemben"
+  };
   const dailyClosingBalances = [0,8500,16300,11800,16800,24200,23100,26400,32900,42600,41100,
     52200,51200,57200,62400,65300,69000,64600,71900,68000,71800,71900,
     87100,83000,86400,90600,92600,99500,98000,98900,101200];
-  function drawBalance() {
-    const width = balanceChart.clientWidth;
-    const height = balanceChart.clientHeight;
-    if (!width || height < 60) return;
-    balanceChart.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    balanceChart.replaceChildren();
-    const svg = (tag, attrs, parent = balanceChart) => {
+  function drawNetLine(chart,{values,ticks,xLabels,pointLabel,compactTicks = false,average}) {
+    const width = chart.clientWidth;
+    if (!width) return;
+    const height = chart.clientHeight >= 60 ? chart.clientHeight : 148;
+    chart.setAttribute("viewBox",`0 0 ${width} ${height}`);
+    const plot = document.createElementNS(svgNS,"g");
+    plot.setAttribute("class","balance-net-line");
+    chart.replaceChildren(plot);
+    const svg = (tag, attrs, parent = plot) => {
       const node = document.createElementNS(svgNS, tag);
       for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
       parent.append(node);
@@ -231,11 +241,13 @@
     const right = width - 5;
     const top = 26;
     const bottom = height - 23;
-    const points = dailyClosingBalances.map((value, index) => [
-      left + (right-left) * index / (dailyClosingBalances.length-1),
-      bottom - (bottom-top) * value / 120000
-    ]);
-    const [markerX, markerY] = points[14];
+    const min = ticks[0];
+    const max = ticks.at(-1);
+    const y = value => bottom - (bottom-top)*(value-min)/(max-min);
+    const x = index => left + (right-left)*index/Math.max(1,values.length-1);
+    const points = values.map((value,index)=>[x(index),y(value)]);
+    const samples = values.map((value,index)=>({x:x(index),y:y(value),label:`${pointLabel(index)}\n${signedMoney(value)}`}));
+    const zero = y(0);
     const end = points.at(-1);
     let path = `M${points[0].join(" ")}`;
     for (let index = 1; index < points.length; index += 1) {
@@ -244,26 +256,30 @@
       const middleX = (previous[0] + point[0]) / 2;
       path += ` C${middleX} ${previous[1]} ${middleX} ${point[1]} ${point.join(" ")}`;
     }
-    const gradient = svg("linearGradient", {id:"balance-fill",x1:"0%",y1:"0%",x2:"0%",y2:"100%"}, svg("defs", {}));
+    const gradientId = `${chart.id}-net-fill`;
+    const gradient = svg("linearGradient", {id:gradientId,x1:"0%",y1:"0%",x2:"0%",y2:"100%"}, svg("defs", {}));
     svg("stop", {"stop-color":"#4bc6a5","stop-opacity":.41}, gradient);
     svg("stop", {offset:1,"stop-color":"#7adfca","stop-opacity":.14}, gradient);
-    svg("path", {d:`${path} L${right} ${bottom} H${left} Z`,fill:"url(#balance-fill)"});
-    svg("path", {d:`M${left} ${top}V${bottom}H${right}`,fill:"none",stroke:"#59635f","stroke-dasharray":"1.5 2"});
-    for (const [index, value] of ["+120 000","+80 000","+40 000","0 Ft"].entries()) {
-      const y = top + (bottom-top)*index/3;
-      svg("path", {d:`M${left-4} ${y}H${left}`,stroke:"#59635f"});
-      label(value, left-7, y+4, {"text-anchor":"end"});
+    svg("path", {d:`${path} L${right} ${zero} H${left} Z`,fill:`url(#${gradientId})`});
+    svg("path", {d:`M${left} ${top}V${bottom}M${left} ${zero}H${right}`,fill:"none",stroke:"#59635f","stroke-dasharray":"1.5 2"});
+    for (const tick of ticks) {
+      const axisY = y(tick);
+      const text = tick === 0 ? "0 Ft" : compactTicks ? signedShort(tick) : signedMoney(tick).replace(/ Ft$/,"");
+      svg("path", {d:`M${left-4} ${axisY}H${left}`,stroke:"#59635f"});
+      label(text,left-7,axisY+4,{"text-anchor":"end"});
+    }
+    if (average) {
+      const comparison = average.map((value,index)=>`${index ? "L" : "M"}${x(index)} ${y(value)}`).join(" ");
+      svg("path",{d:comparison,class:"balance-average-line"});
+      samples.push(...average.map((value,index)=>({x:x(index),y:y(value),label:`${pointLabel(index)} · Átlag\n${signedMoney(value)}`})));
     }
     svg("path", {d:path,fill:"none",stroke:emerald,"stroke-width":2.6});
-    svg("path", {d:`M${markerX} ${markerY} V${bottom}`,stroke:emerald});
-    svg("circle", {cx:markerX,cy:markerY,r:4,fill:emerald,stroke:"#fff"});
     svg("circle", {cx:end[0],cy:end[1],r:3.7,fill:emerald});
-    svg("rect", {x:markerX-37,y:markerY-40,width:74,height:29,rx:6,fill:"#ccefe3"});
-    label("máj. 15.", markerX, markerY-29, {"text-anchor":"middle",class:"balance-tooltip"});
-    label("+62 400 Ft", markerX, markerY-17, {"text-anchor":"middle",class:"balance-tooltip"});
-    label("1.",left,bottom+17,{"text-anchor":"middle"});
-    label("15.",markerX,bottom+17,{"text-anchor":"middle"});
-    label("31.",right,bottom+17,{"text-anchor":"end"});
+    for (const [index,text] of xLabels) {
+      if (index >= values.length) continue;
+      label(text,x(index),bottom+17,{"text-anchor":index === values.length-1 ? "end" : "middle"});
+    }
+    chartTips.points(chart,samples,{baseline:zero,yAxis:left,bounds:{left:left-6,right:right+5,top:top-7,bottom:bottom+8}});
   }
   new ResizeObserver(drawMonthlyBalanceChart).observe(balanceChart);
 
@@ -275,7 +291,13 @@
     let total = 0;
     return values.map(value => total += value);
   };
+  const annualClosingBalances = [0,...runningTotals(annualNet)];
   const balanceHistory = [
+    {expense:1540000, net:120000},
+    {expense:1950000, net:-95000},
+    {expense:2185000, net:300000},
+    {expense:2440000, net:-150000},
+    {expense:3090000, net:410000},
     {expense:3650000, net:450000},
     {expense:4096000, monthlyNet:[-85000,-35000,12000,-70000,-15000,-40000,-25000,18000,-50000,32000,-38000,46000]},
     {expense:5223120, monthlyNet:[45000,90000,120000,-15000,100000,85000,110000,145000,50000,85000,130000,155000]},
@@ -286,6 +308,15 @@
   }));
   const yearlyNet = balanceHistory.map(entry => entry.net);
   const cumulative = runningTotals(yearlyNet);
+  const priorThreeYears = balanceHistory.slice(-4,-1);
+  const priorYearBalances = priorThreeYears.filter(entry=>entry.monthlyNet).map(({monthlyNet})=>runningTotals(monthlyNet));
+  const priorMeanYear = priorThreeYears.length ? sum(priorThreeYears.map(({net})=>net))/priorThreeYears.length : 0;
+  const priorMeanMonth = Math.round(sum(annualNet.slice(balanceMonth-3,balanceMonth))/3);
+  const balanceAverage = {
+    month:dailyClosingBalances.map((_,day)=>Math.round(priorMeanMonth*day/(dailyClosingBalances.length-1))),
+    year:priorYearBalances.length ? [0,...annualNet.map((_,month)=>Math.round(sum(priorYearBalances.map(values=>values[month]))/priorYearBalances.length))] : undefined,
+    sum:priorThreeYears.length ? [0,...yearlyNet.map((_,index)=>Math.round(priorMeanYear*(index+1)))] : undefined
+  };
   const annualRecent = [
     {...entries.expense[0],month:12,day:12},
     {month:12,day:10,category:dining,partner:"Subway",label:"Ebéd, kávé",amount:6190},
@@ -312,7 +343,7 @@
     value:closing-(balances[index-1] ?? 0)
   }));
   const monthlyDailyResults = toDailyResults(balanceMonth,dailyClosingBalances);
-  const monthlyChartTitles = ["Egyenleg alakulása","Napi nettó","Bevételek és kiadások alakulása","Egyenleg az átlaghoz képest"];
+  const monthlyChartTitles = ["Egyenleg alakulása","Napi nettó","Bevételek és kiadások alakulása"];
   let monthlyChartPage = 0;
 
   function monthlyCashFlows() {
@@ -330,23 +361,18 @@
     });
   }
 
-  function drawMonthlyComparison(width,height,cashFlows) {
-    const historyAverage = Math.round(sum(annualNet.slice(balanceMonth-3,balanceMonth))/3);
-    const flows = cashFlows ? monthlyCashFlows() : [];
-    const rows = cashFlows ? [
+  function drawMonthlyCashFlows(width,height) {
+    const flows = monthlyCashFlows();
+    const rows = [
       {label:"Bevétel (kumulált)",values:flows.map(day => day.income),color:emerald},
       {label:"Kiadás (kumulált)",values:flows.map(day => day.expense),color:coral}
-    ] : [
-      {label:"Május (aktuális)",values:dailyClosingBalances,color:emerald},
-      {label:"3 havi átlag",values:dailyClosingBalances.map((_,index) =>
-        Math.round(historyAverage*index/(dailyClosingBalances.length-1))),color:"#7d8580",dashed:true}
     ];
-    const ticks = cashFlows ? [0,200000,400000,600000,800000] : [0,40000,80000,120000];
+    const ticks = [0,200000,400000,600000,800000];
     const left = 60;
     const right = width-74;
     const top = 36;
     const bottom = height-22;
-    const x = index => left + (right-left)*index/(dailyClosingBalances.length-1);
+    const x = index => left + (right-left)*index/(flows.length-1);
     const y = value => bottom - (bottom-top)*value/ticks.at(-1);
     const chart = balanceChart;
     chart.replaceChildren();
@@ -366,75 +392,103 @@
       label(tick ? format.format(tick) : "0 Ft",left-7,baseline+4,{"text-anchor":"end"});
     }
     for (const [index,day] of [[0,"1."],[14,"15."],[30,"31."]]) label(day,x(index),bottom+16,{"text-anchor":"middle"});
-    for (const [index,{values,color,label:name,dashed}] of rows.entries()) {
+    for (const [index,{values,color,label:name}] of rows.entries()) {
       const legendY = 10 + index*14;
-      const legendStyle = dashed ? {"stroke-dasharray":"4 3"} : {};
-      svg("path",{d:`M${left} ${legendY}h16`,stroke:color,"stroke-width":2,...legendStyle});
+      svg("path",{d:`M${left} ${legendY}h16`,stroke:color,"stroke-width":2});
       label(name,left+22,legendY+3,{class:"balance-legend-label"});
       const line = values.map((value,point) => `${point ? "L" : "M"}${x(point)} ${y(value)}`).join(" ");
-      if (!cashFlows && !dashed) svg("path",{d:`${line}V${bottom}H${left}Z`,fill:"#bce8da","fill-opacity":.65});
-      svg("path",{d:line,fill:"none",stroke:color,"stroke-width":2.4,...legendStyle});
+      svg("path",{d:line,fill:"none",stroke:color,"stroke-width":2.4});
       const end = values.at(-1);
       const endY = y(end);
       svg("circle",{cx:right,cy:endY,r:3.5,fill:color});
-      const amount = cashFlows ? money(end) : signedMoney(end);
-      const labelX = cashFlows ? right-6 : right+7;
-      const labelY = endY+(cashFlows ? (index ? 18 : -6) : 4);
-      label(amount,labelX,labelY,{"text-anchor":cashFlows ? "end" : "start",class:"balance-comparison-value",style:`fill:${color}`});
+      label(money(end),right-6,endY+(index ? 18 : -6),{"text-anchor":"end",class:"balance-comparison-value",style:`fill:${color}`});
     }
     const endA = rows[0].values.at(-1);
     const endB = rows[1].values.at(-1);
     const difference = signedMoney(endA-endB);
-    if (cashFlows) {
-      const edge = right+6;
-      svg("path",{d:`M${edge} ${y(endA)}h3V${y(endB)}h-3`,stroke:"#59635f",fill:"none"});
-      label(difference,edge+7,(y(endA)+y(endB))/2+4,{class:"balance-comparison-value"});
-    } else {
-      const badgeWidth = 94;
-      const badgeX = width-badgeWidth-3;
-      svg("rect",{x:badgeX,y:1,width:badgeWidth,height:27,rx:5,fill:"#ccefe3"});
-      label(difference,badgeX+badgeWidth/2,12,{"text-anchor":"middle",class:"balance-tooltip"});
-      label("eltérés",badgeX+badgeWidth/2,23,{"text-anchor":"middle",class:"balance-legend-label"});
-    }
-    return `${signedMoney(endA-endB)} eltérés`;
+    const edge = right+6;
+    svg("path",{d:`M${edge} ${y(endA)}h3V${y(endB)}h-3`,stroke:"#59635f",fill:"none"});
+    label(difference,edge+7,(y(endA)+y(endB))/2+4,{class:"balance-comparison-value"});
+    const samples = rows.flatMap(({label:name,values})=>values.map((value,index)=>({
+      x:x(index),y:y(value),label:`máj. ${index+1}. · ${name}\n${money(value)}`
+    })));
+    chartTips.points(chart,samples,{baseline:bottom,yAxis:left,bounds:{left:left-6,right:right+5,top:top-5,bottom:bottom+8}});
+    return `${difference} eltérés`;
+  }
+
+  function updateBalanceAverageToggle(button,period,available) {
+    button.hidden = !available;
+    button.setAttribute("aria-pressed",String(balanceAverageVisible[period]));
+    const description = balanceAverageDescriptions[period];
+    button.title = description;
+    button.setAttribute("aria-label",`Átlagvonal · ${description}`);
   }
 
   function drawMonthlyBalanceChart() {
+    updateBalanceAverageToggle($("balance-month-average"),"month",monthlyChartPage === 0);
     const {clientWidth:width,clientHeight:height} = balanceChart;
     if (!width || height < 60) return;
     if (monthlyChartPage === 0) {
       balanceChart.setAttribute("aria-label","A májusi egyenleg 0 forintról 101 200 forintra nőtt.");
-      drawBalance();
+      drawNetLine(balanceChart,{values:dailyClosingBalances,ticks:[0,40000,80000,120000],
+        xLabels:[[0,"1."],[14,"15."],[30,"31."]],pointLabel:index=>`máj. ${index+1}.`,
+        average:balanceAverageVisible.month ? balanceAverage.month : undefined});
     } else if (monthlyChartPage === 1) {
       const values = monthlyDailyResults.map(day => day.value);
       const limit = Math.ceil(Math.max(...values.map(Math.abs))/10000)*10000;
       drawColumns(balanceChart,{
         labels:values.map((_,index) => [0,14,30].includes(index) ? `${index+1}.` : ""),
         series:[{values,color:emerald}],ticks:[-limit,-limit/2,0,limit/2,limit],net:true,
-        annotation:{index:14,caption:"máj. 15.",value:values[14]}
+        barTitle:(value,index)=>`máj. ${index+1}.\n${signedMoney(value)}`
       });
       balanceChart.setAttribute("aria-label","Napi nettó egyenlegek május 1-től 31-ig");
     } else {
-      const difference = drawMonthlyComparison(width,height,monthlyChartPage === 2);
+      const difference = drawMonthlyCashFlows(width,height);
       balanceChart.setAttribute("aria-label",`${monthlyChartTitles[monthlyChartPage]} · ${difference}`);
     }
   }
 
-  function mountMonthlyBalanceChart() {
-    const button = $("balance-month-chart-switch");
-    function showPage(offset) {
-      monthlyChartPage = (monthlyChartPage+offset+monthlyChartTitles.length)%monthlyChartTitles.length;
-      const next = monthlyChartTitles[(monthlyChartPage+1)%monthlyChartTitles.length];
-      $("balance-chart-title").textContent = monthlyChartTitles[monthlyChartPage];
-      button.setAttribute("aria-label",`${monthlyChartTitles[monthlyChartPage]}. Váltás erre: ${next}`);
-      drawMonthlyBalanceChart();
+  function setViewToggleLabel(button, next, position = "") {
+    button.querySelector("span").textContent = next;
+    button.setAttribute("aria-label",`${position}Váltás erre: ${next}`);
+  }
+
+  function renderBalancePageDots(dots,active,count) {
+    if (dots.childElementCount !== count) {
+      dots.replaceChildren(...Array.from({length:count},()=>document.createElement("span")));
     }
-    button.addEventListener("click",() => showPage(1));
+    for (const [index,dot] of [...dots.children].entries()) dot.classList.toggle("active",index === active);
+  }
+
+  function mountBalanceChartSwitch(button, dots, showPage) {
+    function step(offset) {
+      chartTips.hide();
+      showPage(offset);
+    }
+    button.addEventListener("click",() => step(1));
     button.addEventListener("keydown",event => {
       const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
       if (!offset) return;
       event.preventDefault();
-      showPage(offset);
+      step(offset);
+    });
+    return (next,active,count) => {
+      setViewToggleLabel(button,next,`Grafikon ${active+1}/${count}. `);
+      renderBalancePageDots(dots,active,count);
+    };
+  }
+
+  function mountMonthlyBalanceChart() {
+    function showPage(offset) {
+      monthlyChartPage = (monthlyChartPage+offset+monthlyChartTitles.length)%monthlyChartTitles.length;
+      $("balance-chart-title").textContent = monthlyChartTitles[monthlyChartPage];
+      setNext(monthlyChartTitles[(monthlyChartPage+1)%monthlyChartTitles.length],monthlyChartPage,monthlyChartTitles.length);
+      drawMonthlyBalanceChart();
+    }
+    const setNext = mountBalanceChartSwitch($("balance-month-chart-switch"),$("balance-month-chart-dots"),showPage);
+    $("balance-month-average").addEventListener("click",()=>{
+      balanceAverageVisible.month = !balanceAverageVisible.month;
+      drawMonthlyBalanceChart();
     });
     showPage(0);
   }
@@ -456,13 +510,14 @@
     });
   }
 
-  function mountBalanceSummary(scope,{totals,prior,comparison,priorLabel,average,divisor,unit,dailyResults}) {
-    const {income,expense} = totals;
-    const net = income - expense;
+  function mountBalanceSummary(scope,summaries) {
     const summary = $(`balance-${scope}-summary`);
     const overview = summary.firstElementChild;
     summary.append($("balance-summary-pages").content.cloneNode(true));
     const pages = [overview,...summary.querySelectorAll("[data-summary-page]")];
+    const dots = element("div","balance-page-dots");
+    dots.setAttribute("aria-hidden","true");
+    summary.append(dots);
     for (const page of pages.slice(1)) page.id = `balance-${scope}-${page.dataset.summaryPage}`;
     const fields = new Map();
     for (const field of summary.querySelectorAll("[data-summary-field]")) {
@@ -470,55 +525,104 @@
       field.id = `balance-${scope}-${name}`;
       fields.set(name,field);
     }
+    const yearPickers = summary.querySelector(".balance-year-comparison");
+    const [currentYear,referenceYear] = yearPickers.querySelectorAll("select");
+    const years = summaries.sum?.comparison.years;
+    if (years?.length) {
+      for (const {year} of [...years].reverse()) {
+        currentYear.add(new Option(`${year}.`,year));
+        referenceYear.add(new Option(`${year}.`,year));
+      }
+      referenceYear.selectedIndex = Math.min(1,years.length-1);
+    }
     const renderValue = (name, value, favorable = 0) => {
       const target = fields.get(name);
       target.textContent = value;
-      if (favorable !== 0) target.classList.add(favorable > 0 ? "balance-value-positive" : "balance-value-negative");
+      target.classList.toggle("balance-value-positive",favorable > 0);
+      target.classList.toggle("balance-value-negative",favorable < 0);
     };
-
-    renderValue("comparison",comparison);
     const percent = new Intl.NumberFormat("hu-HU",{style:"percent",minimumFractionDigits:1,maximumFractionDigits:1});
-    for (const [kind,direction] of [["income",1],["expense",-1]]) {
-      const delta = totals[kind] - prior[kind];
-      const trend = delta < 0 ? "↓ " : delta > 0 ? "↑ " : "";
-      const rate = prior[kind] ? `${trend}${percent.format(Math.abs(delta)/prior[kind])}` : "—";
-      renderValue(`${kind}-rate`,rate,delta*direction);
-      renderValue(`${kind}-change`,signedMoney(delta),delta*direction);
+    const signedPercent = new Intl.NumberFormat("hu-HU",{style:"percent",signDisplay:"exceptZero",minimumFractionDigits:1,maximumFractionDigits:1});
+    function renderComparison(totals,comparison) {
+      const chooseYears = Boolean(comparison.years?.length);
+      fields.get("comparison").hidden = chooseYears;
+      yearPickers.hidden = !chooseYears;
+      renderValue("comparison",comparison.label);
+      const selected = chooseYears ? comparison.years.find(entry=>entry.year === Number(currentYear.value)) : totals;
+      const referenceTotals = chooseYears ? comparison.years.find(entry=>entry.year === Number(referenceYear.value)) : comparison.totals;
+      const referenceCount = chooseYears ? 1 : comparison.count;
+      if (chooseYears) yearPickers.setAttribute("aria-label",`A ${currentYear.value}. év a ${referenceYear.value}. évhez képest`);
+      for (const [kind,direction] of [["income",1],["expense",-1]]) {
+        const current = selected?.[kind];
+        const reference = referenceCount ? referenceTotals?.[kind]/referenceCount : undefined;
+        const rateField = fields.get(`${kind}-rate`);
+        if (chooseYears && reference === 0) rateField.title = "A viszonyítási év értéke 0 Ft";
+        else rateField.removeAttribute("title");
+        if (!Number.isFinite(current) || !Number.isFinite(reference)) {
+          renderValue(`${kind}-rate`,"—");
+          renderValue(`${kind}-change`,"—");
+          continue;
+        }
+        const delta = current-reference;
+        let rate = "—";
+        if (reference) {
+          const change = delta/reference;
+          const trend = delta < 0 ? "↓ " : delta > 0 ? "↑ " : "";
+          rate = chooseYears ? signedPercent.format(change).replace(/^-/u,"−") : `${trend}${percent.format(Math.abs(change))}`;
+        }
+        renderValue(`${kind}-rate`,rate,delta*direction);
+        renderValue(`${kind}-change`,signedMoney(Math.round(delta)),delta*direction);
+      }
     }
 
-    renderValue("average-title",average);
-    renderValue("average-income",money(Math.round(income/divisor)));
-    renderValue("average-expense",money(Math.round(expense/divisor)));
-    renderValue("average-net",`${signedMoney(Math.round(net/divisor))} / ${unit}`,net);
+    function renderStats({totals,comparison,average,divisor,unit,results,extremes = "Szélső napok",resultUnit = "nap"}) {
+      const {income,expense} = totals;
+      const net = income-expense;
+      renderComparison(totals,comparison);
+      renderValue("average-title",average);
+      renderValue("average-income",divisor ? money(Math.round(income/divisor)) : "—",1);
+      renderValue("average-expense",divisor ? money(Math.round(expense/divisor)) : "—",-1);
+      renderValue("average-net",divisor ? `${signedMoney(Math.round(net/divisor))} / ${unit}` : "—",net);
 
-    const best = dailyResults.reduce((best,day) => day.value > best.value ? day : best);
-    const worst = dailyResults.reduce((worst,day) => day.value < worst.value ? day : worst);
-    for (const [kind,{date,value}] of [["best",best],["worst",worst]]) {
-      const time = fields.get(`${kind}-date`);
-      time.textContent = shortDate.format(date);
-      time.dateTime = date.toISOString().slice(0,10);
-      renderValue(`${kind}-value`,signedMoney(value),value);
+      renderValue("extremes-title",extremes);
+      renderValue("best-label",`Legjobb ${resultUnit}`);
+      renderValue("worst-label",`Legrosszabb ${resultUnit}`);
+      const best = results.reduce((best,result) => result.value > best.value ? result : best,results[0]);
+      const worst = results.reduce((worst,result) => result.value < worst.value ? result : worst,results[0]);
+      for (const [kind,result] of [["best",best],["worst",worst]]) {
+        const time = fields.get(`${kind}-date`);
+        time.textContent = result?.date ? shortDate.format(result.date) : result?.label ?? "—";
+        if (result?.date) time.dateTime = result.date.toISOString().slice(0,10);
+        else time.removeAttribute("datetime");
+        renderValue(`${kind}-value`,result ? signedMoney(result.value) : "—",result?.value);
+      }
     }
 
     const button = summary.querySelector(".balance-summary-switch");
-    const labels = ["Bevétel és kiadás",priorLabel,average,"Szélső napok"];
     button.id = scope === "month" ? "balance-month-switch" : "balance-year-summary-switch";
     button.setAttribute("aria-controls",pages.map(page => page.id).join(" "));
-    let active = 0;
-    let enabled = true;
+    const activePages = new Map();
+    let period = Object.keys(summaries)[0];
+    yearPickers.addEventListener("change",()=>{
+      const {totals,comparison} = summaries[period];
+      renderComparison(totals,comparison);
+    });
     function render() {
-      const index = enabled ? active : 0;
+      const {comparison,average,extremes = "Szélső napok"} = summaries[period];
+      const labels = ["Bevétel és kiadás",comparison.years ? comparison.label : "Átlaghoz képest",average,extremes];
+      const index = activePages.get(period) ?? 0;
       pages.forEach((page,pageIndex) => {
         page.hidden = pageIndex !== index;
       });
+      renderBalancePageDots(dots,index,pages.length);
       const next = labels[(index+1)%pages.length];
-      button.hidden = !enabled;
       button.setAttribute("aria-label",`${labels[index]}, ${index+1}/${pages.length}. Váltás erre: ${next}`);
       button.title = button.getAttribute("aria-label");
       button.setAttribute("aria-describedby",pages[index].id);
     }
     function showPage(offset) {
-      active = (active+offset+pages.length)%pages.length;
+      const active = activePages.get(period) ?? 0;
+      activePages.set(period,(active+offset+pages.length)%pages.length);
       render();
     }
     button.addEventListener("click",() => showPage(1));
@@ -528,10 +632,12 @@
       event.preventDefault();
       showPage(offset);
     });
+    renderStats(summaries[period]);
     render();
-    return value => {
-      if (enabled === value) return;
-      enabled = value;
+    return nextPeriod => {
+      if (period === nextPeriod) return;
+      period = nextPeriod;
+      renderStats(summaries[period]);
       render();
     };
   }
@@ -543,76 +649,84 @@
     return n >= 1000000 ? `${sign}${number.format(n/1000000)} M` : `${sign}${number.format(n/1000)} e`;
   };
 
-  function makeBalancePlot(chart,{labels,ticks,net = false,tickLabel,yAxisLabels = true,gridLines = true,right = 377}) {
+  function makeBalancePlot(chart,{labels,ticks,net = false,yAxisLabels = true,gridLines = true,slotCount = labels.length,scroll}) {
     chart.replaceChildren();
-    const height = chart.clientHeight >= 100 ? chart.clientHeight : 148;
-    chart.setAttribute("viewBox",`0 0 382 ${height}`);
+    const standardWidth = 382;
     const left = yAxisLabels ? 60 : 8;
+    const size = (standardWidth-5-left)/Math.max(1,scroll?.visibleSlots ?? slotCount);
+    const right = left+size*slotCount;
+    const width = right-(scroll ? left : 0)+(scroll?.total ? 0 : 5);
+    if (scroll) {
+      const totalWidth = scroll.total ? size+5 : 0;
+      scroll.frame.style.setProperty("--balance-axis-width",`${100*left/standardWidth}%`);
+      scroll.frame.style.setProperty("--balance-total-width",`${100*totalWidth/standardWidth}%`);
+      chart.style.width = `${100*width/(standardWidth-left-totalWidth)}%`;
+    }
+    const height = chart.clientHeight >= 100 ? chart.clientHeight : 148;
+    chart.setAttribute("viewBox",`${scroll ? left : 0} 0 ${width} ${height}`);
+    if (scroll) {
+      scroll.axis.replaceChildren();
+      scroll.axis.style.height = `${height}px`;
+      scroll.axis.setAttribute("viewBox",`0 0 ${left} ${height}`);
+      if (scroll.total) {
+        scroll.total.replaceChildren();
+        scroll.total.style.height = `${height}px`;
+        scroll.total.setAttribute("viewBox",`${right} 0 ${size+5} ${height}`);
+      }
+    }
     const top = 14;
     const bottom = height-21;
     const min = ticks[0];
     const max = ticks.at(-1);
     const y = value => bottom - (bottom-top)*(value-min)/(max-min);
-    const size = (right-left)/labels.length;
     const x = index => left + size*(index+.5);
-    const node = (tag, attrs, content) => {
+    const node = (tag, attrs, content, parent = chart) => {
       const shape = document.createElementNS(svgNS,tag);
       for (const [key,value] of Object.entries(attrs)) shape.setAttribute(key,value);
       if (content !== undefined) shape.textContent = content;
-      chart.append(shape);
+      parent.append(shape);
       return shape;
     };
-    if (gridLines) node("path",{d:`M${left} ${top}V${bottom}`,stroke:"#9caaa2"});
+    const axisX = scroll ? left-.5 : left;
+    if (gridLines) node("path",{d:`M${axisX} ${top}V${bottom}`,stroke:"#9caaa2"},undefined,scroll?.axis);
     for (const tick of ticks) {
       const baseline = y(tick);
-      if (gridLines) node("path",{d:`M${left-3} ${baseline}H${right}`,stroke:tick === 0 ? "#66726c" : "#dcded8"});
+      const stroke = tick === 0 ? "#66726c" : "#dcded8";
+      if (gridLines) {
+        node("path",{d:`M${left-3} ${baseline}H${right}`,stroke});
+        if (scroll) node("path",{d:`M${left-3} ${baseline}H${left}`,stroke},undefined,scroll.axis);
+        if (scroll?.total) node("path",{d:`M${right} ${baseline}H${right+size}`,stroke},undefined,scroll.total);
+      }
       if (yAxisLabels) {
-        const label = tickLabel ? tickLabel(tick) : net && tick ? `${signedShort(tick)} Ft` : money(tick);
-        node("text",{x:left-6,y:baseline+3,"text-anchor":"end"},label);
+        const label = net && tick ? `${signedShort(tick)} Ft` : money(tick);
+        node("text",{x:left-6,y:baseline+3,"text-anchor":"end"},label,scroll?.axis);
       }
     }
     for (const [index,label] of labels.entries()) {
-      if (label) node("text",{x:x(index),y:bottom+15,"text-anchor":"middle"},label);
+      if (label) node("text",{x:x(index),y:bottom+15,"text-anchor":"middle"},label,index === slotCount ? scroll?.total : undefined);
     }
-    return {x,y,size,bottom,node};
+    return {x,y,size,node,bounds:{left:left-4,right,top:top-5,bottom:bottom+8}};
   }
 
-  function drawColumns(chart,{labels,series,ticks,line,annotation,net = false,barTitle = money,tickLabel,yAxisLabels,gridLines,valueLabel = signedShort}) {
-    const {x,y,size,node} = makeBalancePlot(chart,{labels,ticks,net,tickLabel,yAxisLabels,gridLines});
-    if (line) {
-      const path = line.map((value,index) => `${index ? "L" : "M"}${x(index)} ${y(value)}`).join(" ");
-      node("path",{d:`${path} L${x(line.length-1)} ${y(0)} H${x(0)} Z`,fill:"#ccefe3","fill-opacity":.72});
-      node("path",{d:path,stroke:emerald,fill:"none","stroke-width":2.5});
-      line.forEach((value,index) => {
-        node("circle",{cx:x(index),cy:y(value),r:3.7,fill:"white",stroke:emerald,"stroke-width":1.8});
-        node("text",{x:x(index),y:y(value)-8,"text-anchor":"middle","font-weight":800},signedShort(value));
-      });
-    } else {
-      const barWidth = size * .72 / series.length;
-      for (const [column,{values,color}] of series.entries()) {
-        for (const [index,value] of values.entries()) {
-          if (value === 0) continue;
-          const end = y(value);
-          const zero = y(0);
-          const bar = node("rect",{x:x(index)+(column-series.length/2)*barWidth+1,y:Math.min(zero,end),
-            width:barWidth-2,height:Math.abs(zero-end),rx:1.6,fill:value < 0 ? coral : color});
-          const title = document.createElementNS(svgNS,"title");
-          title.textContent = barTitle(value,index,column);
-          bar.append(title);
-          if (annotation === "each") node("text",{x:x(index),y:end+(value < 0 ? 11 : -4),"text-anchor":"middle","font-weight":800},valueLabel(value));
-        }
+  function drawColumns(chart,{labels,series,ticks,net = false,barTitle,yAxisLabels,gridLines,slotCount,scroll}) {
+    if (scroll) ticks = fitBalanceTicks(ticks,series.flatMap(({values})=>values));
+    const {x,y,size,node,bounds} = makeBalancePlot(chart,{labels,ticks,net,yAxisLabels,gridLines,slotCount,scroll});
+    const barWidth = size * .72 / series.length;
+    const samples = [];
+    for (const [column,{values,color}] of series.entries()) {
+      for (const [index,value] of values.entries()) {
+        if (!Number.isFinite(value)) continue;
+        const end = y(value);
+        const zero = y(0);
+        const left = x(index)+(column-series.length/2)*barWidth+1;
+        const label = barTitle(value,index,column);
+        const target = value === 0 ? undefined : chartTips.bar(node("rect",{x:left,y:Math.min(zero,end),width:barWidth-2,
+          height:Math.abs(zero-end),rx:1.6,fill:value < 0 ? coral : color}),label);
+        samples.push({x:left+(barWidth-2)/2,y:end,label,target});
       }
     }
-    if (annotation && annotation !== "each") {
-      const {index,caption,value} = annotation;
-      const cx = x(index);
-      const cy = y(value);
-      const box = Math.max(0,cy-36);
-      node("path",{d:`M${cx} ${box+26}V${cy}`,stroke:emerald});
-      node("rect",{x:cx-36,y:box,width:72,height:26,rx:5,fill:"#ccefe3"});
-      node("text",{x:cx,y:box+10,"text-anchor":"middle"},caption);
-      node("text",{x:cx,y:box+21,"text-anchor":"middle","font-weight":800},net ? `+${money(value)}` : money(value));
-    }
+    if (scroll) samples.sort((first,second)=>first.x-second.x);
+    chartTips.points(chart,samples,{bounds,viewport:scroll?.viewport});
   }
 
   let mindDay = 15;
@@ -638,21 +752,19 @@
     const step = Math.max(unit,Math.ceil(max/(4*unit))*unit);
     return [0,step,2*step,3*step,4*step];
   };
-  function drawMindRhythm(chart,{values,labels,unit,caption,barTitle}) {
+  function drawMindRhythm(chart,{values,labels,unit,barTitle}) {
     const max = Math.max(...values);
-    const peak = values.indexOf(max);
     drawColumns(chart,{
       labels,series:[{values,color:emerald}],ticks:spendingTicks(max,unit),barTitle,
-      yAxisLabels:false,gridLines:false,
-      annotation:{index:peak,caption:caption(peak),value:max}
+      yAxisLabels:false,gridLines:false
     });
   }
 
   function drawMindHours(values = hourlyCosts()) {
     drawMindRhythm($("mind-day-bars"),{
-      values,unit:1000,caption:hour=>`${hour}:00`,
+      values,unit:1000,
       labels:values.map((_,hour) => hour%4 === 0 || hour === 23 ? `${hour}` : ""),
-      barTitle:(value,hour)=>`${hour}:00 · ${money(value)}`
+      barTitle:(value,hour)=>`${hour}:00\n${money(value)}`
     });
   }
 
@@ -672,12 +784,12 @@
     const values = mayDailyCosts;
     const dateLabel = index => shortDate.format(new Date(Date.UTC(year,4,index+1)));
     drawMindRhythm($("mind-month-bars"),{
-      values,unit:5000,caption:dateLabel,
+      values,unit:5000,
       labels:values.map((_,index) => {
         const day = index+1;
         return day === 1 || day === values.length || (day%5 === 0 && day < values.length-1) ? `${day}.` : "";
       }),
-      barTitle:(value,index) => `${dateLabel(index)} · ${money(value)}`
+      barTitle:(value,index) => `${dateLabel(index)}\n${money(value)}`
     });
   }
 
@@ -708,6 +820,7 @@
     const card = element("div","month-score");
     card.style.background = dayColor(score);
     card.append(element("b","",label),element("span","",`${score} / 100`),element("strong","",money(amount)));
+    chartTips.mark(card,`${label}\n${score} / 100 · ${money(amount)}`);
     return card;
   }
   function drawMindCards() {
@@ -739,7 +852,7 @@
         const cell = row.insertCell();
         const tile = element("i");
         cell.setAttribute("aria-label",`${score} pont`);
-        cell.title = `${year} · ${month} · ${score} pont`;
+        chartTips.mark(cell,`${year} · ${month}\n${score} pont`);
         tile.style.setProperty("--score-background",dayColor(score));
         cell.append(tile);
       });
@@ -752,7 +865,7 @@
   function renderMindVariant(period) {
     const alternate = alternateMind[period];
     const views = {
-      day:["Óránkénti hőtérkép","Költési ritmus","mind-day-clock","mind-day-bars","Költési ritmus"],
+      day:["Hőtérkép","Költési ritmus","mind-day-clock","mind-day-bars","Költési ritmus"],
       month:["Hőtérkép","Költési ritmus","mind-month-calendar","mind-month-bars","Költési ritmus"],
       year:["Hőtérkép","Havi kártyák","mind-year-calendar","mind-year-cards","Havi kártyák"],
       sum:["Hőtérkép","Évkártyák","mind-sum-history","mind-sum-cards","Évkártyák"]
@@ -760,9 +873,8 @@
     const [mainTitle, alternateTitle, mainId, alternateId, alternateLabel] = views[period];
     const next = alternate ? mainTitle : alternateLabel;
     const button = $(`mind-${period}-switch`);
-    button.querySelector("span").textContent = next;
+    setViewToggleLabel(button,next);
     button.setAttribute("aria-pressed",String(alternate));
-    button.setAttribute("aria-label",`Váltás erre: ${next}`);
     $(`mind-${period}-title`).textContent = alternate ? alternateTitle : mainTitle;
     $(mainId).toggleAttribute("hidden",alternate);
     $(alternateId).toggleAttribute("hidden",!alternate);
@@ -783,107 +895,107 @@
 
   const monthlyBalanceLabels = monthNames.map(name => name[0]);
   const yearlyBalanceLabels = balanceHistory.map(entry => String(entry.year));
-  const wholePercent = new Intl.NumberFormat("hu-HU",{style:"percent",maximumFractionDigits:0});
-  const tenthPercent = new Intl.NumberFormat("hu-HU",{style:"percent",maximumFractionDigits:1});
+  const sumYearLabelCount = Math.min(5,yearlyBalanceLabels.length);
+  const sumYearLabels = Array.from({length:sumYearLabelCount},(_,slot)=>{
+    const index = Math.round(slot*(yearlyBalanceLabels.length-1)/Math.max(1,sumYearLabelCount-1));
+    return [index+1,yearlyBalanceLabels[index]];
+  });
+  const sumBalanceYearSlots = 5;
+  const balanceYearFrame = $("balance-year-plot");
+  const balanceYearViewport = $("balance-year-scroll");
+  const balanceYearAxis = $("balance-year-axis");
+  const balanceYearTotal = $("balance-year-total");
 
-  function drawNetRatio(chart,labels,net,income,ticks,month) {
-    const values = net.map((amount,index) => amount/income[index]);
-    drawColumns(chart,{
-      labels,series:[{values,color:emerald}],ticks,annotation:"each",
-      tickLabel:value => wholePercent.format(value),
-      valueLabel:value => (month ? wholePercent : tenthPercent).format(value),
-      barTitle:(value,index) => `${month ? monthNames[index] : labels[index]} · ${tenthPercent.format(value)}`
-    });
+  function fitBalanceTicks(ticks,values) {
+    const min = Math.min(ticks[0],...values);
+    const max = Math.max(ticks.at(-1),...values);
+    if (min === ticks[0] && max === ticks.at(-1)) return ticks;
+    const interval = ticks[1]-ticks[0];
+    const step = interval*Math.ceil((max-min)/(interval*(ticks.length-1)));
+    const first = Math.floor(min/step);
+    const last = Math.ceil(max/step);
+    return Array.from({length:last-first+1},(_,index)=>(first+index)*step);
   }
 
-  function drawAnnualComparison(chart) {
-    const previous = balanceHistory.slice(-4,-1).map(entry => runningTotals(entry.monthlyNet));
-    const reference = annualNet.map((_,index) => Math.round(sum(previous.map(values=>values[index]))/previous.length));
-    const labels = ["",...monthlyBalanceLabels];
-    const {x,y,bottom,node} = makeBalancePlot(chart,{
-      labels,ticks:[0,300000,600000,900000,1200000,1500000],net:true,right:315
-    });
-    const actualValues = [0,...runningTotals(annualNet)];
-    const path = values => values.map((value,index) => `${index ? "L" : "M"}${x(index)} ${y(value)}`).join(" ");
-    const actualPath = path(actualValues);
-    node("path",{d:`${actualPath}V${bottom}H${x(0)}Z`,fill:"#ccefe3","fill-opacity":.65});
-    for (const {values,color,dashed} of [
-      {values:[0,...reference],color:"#75837b",dashed:true},
-      {values:actualValues,color:emerald,dashed:false}
-    ]) {
-      node("path",{d:path(values),fill:"none",stroke:color,"stroke-width":dashed ? 1.8 : 2.5,
-        "stroke-dasharray":dashed ? "4 3" : "none"});
-      const lastX = x(values.length-1);
-      const final = values.at(-1);
-      const lastY = y(final);
-      node("circle",{cx:lastX,cy:lastY,r:3.4,fill:color});
-      node("text",{x:lastX+7,y:lastY+3,class:"annual-comparison-value",style:`fill:${color}`},`${signedShort(final)} Ft`);
+  function drawBalanceWaterfall(chart,{labels,values,ticks,slotCount = labels.length,totalLabel = "Összesen",scroll}) {
+    const axisLabels = Array.from({length:slotCount},(_,index)=>labels[index]);
+    axisLabels.push(totalLabel);
+    const steps = [];
+    let total = 0;
+    for (const [index,value] of values.entries()) {
+      if (!Number.isFinite(value)) continue;
+      const start = total;
+      total += value;
+      steps.push({index,value,start,end:total,title:labels[index]});
     }
-  }
-
-  function drawYearlyWaterfall(chart) {
-    const labels = [...yearlyBalanceLabels,"Összesen"];
-    const {x,y,size,node} = makeBalancePlot(chart,{
-      labels,net:true,ticks:[0,500000,1000000,1500000,2000000,2500000,3000000,3500000]
-    });
+    if (steps.length) steps.push({index:slotCount,value:total,start:0,end:total,title:"Összesen"});
+    if (scroll) ticks = fitBalanceTicks(ticks,steps.map(({end})=>end));
+    const {x,y,size,node,bounds} = makeBalancePlot(chart,{labels:axisLabels,net:true,ticks,scroll,slotCount:slotCount+(scroll?.total ? 0 : 1)});
     const barWidth = size*.57;
-    const total = cumulative.at(-1);
-    const steps = yearlyNet.map((value,index) => ({value,start:cumulative[index-1] ?? 0,end:cumulative[index]}));
-    steps.push({value:total,start:0,end:total});
-    for (const [index,{value,start,end}] of steps.entries()) {
-      if (index < steps.length-1) {
-        node("path",{d:`M${x(index)+barWidth/2} ${y(end)}H${x(index+1)-barWidth/2}`,
+    const samples = [];
+    for (const [position,{index,value,start,end,title}] of steps.entries()) {
+      const next = steps[position+1];
+      if (next && !(scroll?.total && next.index === slotCount)) {
+        node("path",{d:`M${x(index)+barWidth/2} ${y(end)}H${x(next.index)-barWidth/2}`,
           stroke:"#889c92","stroke-dasharray":"3 3"});
       }
-      const last = index === steps.length-1;
       const top = y(Math.max(start,end));
-      const bar = node("rect",{x:x(index)-barWidth/2,y:top,width:barWidth,
-        height:Math.abs(y(end)-y(start)),rx:2,fill:last ? "#005c4c" : value < 0 ? coral : emerald});
-      const title = document.createElementNS(svgNS,"title");
-      title.textContent = `${labels[index]} · ${signedMoney(value)}`;
-      bar.append(title);
-      node("text",{x:x(index),y:top-4,"text-anchor":"middle",class:"annual-comparison-value"},signedShort(value));
+      const label = `${title}\n${signedMoney(value)}`;
+      const fixed = !next ? scroll?.total : undefined;
+      const target = chartTips.bar(node("rect",{x:x(index)-barWidth/2,y:top,width:barWidth,
+        height:Math.abs(y(end)-y(start)),rx:2,fill:!next ? "#005c4c" : value < 0 ? coral : emerald},undefined,fixed),label);
+      const sample = {x:x(index),y:y(end),label,target};
+      if (fixed) chartTips.points(fixed,[sample]);
+      else samples.push(sample);
     }
+    chartTips.points(chart,samples,{bounds,viewport:scroll?.viewport});
   }
 
   const balanceCharts = {
     year:[
+      {title:"Nettó egyenleg alakulása",description:"Az év elejétől kumulált nettó egyenleg hónapról hónapra.",draw:chart=>drawNetLine(chart,{
+        values:annualClosingBalances,ticks:[0,400000,800000,1200000,1600000],compactTicks:true,
+        xLabels:[[0,"jan."],[3,"márc."],[6,"jún."],[9,"szept."],[12,"dec."]],pointLabel:index=>monthNames[index-1] ?? "Év eleje",
+        average:balanceAverageVisible.year ? balanceAverage.year : undefined
+      })},
       {title:"Havi bevétel és kiadás",legend:"Bevétel / Kiadás",draw:chart=>drawColumns(chart,{
         labels:monthlyBalanceLabels,series:[{values:annualIncome,color:emerald},{values:annualExpenses,color:coral}],
-        ticks:[0,200000,400000,600000,800000,1000000]
+        ticks:[0,200000,400000,600000,800000,1000000],
+        barTitle:(value,index,column)=>`${monthNames[index]} · ${column ? "Kiadás" : "Bevétel"}\n${money(value)}`
       })},
-      {title:"Havi nettó",draw:chart=>drawColumns(chart,{
+      {title:"Havi nettóegyenlegek",draw:chart=>drawColumns(chart,{
         labels:monthlyBalanceLabels,series:[{values:annualNet,color:emerald}],net:true,
-        ticks:[-200000,-100000,0,100000,200000,300000],annotation:{index:4,caption:"MÁJ",value:annualNet[4]}
+        ticks:[-200000,-100000,0,100000,200000,300000],barTitle:(value,index)=>`${monthNames[index]}\n${signedMoney(value)}`
       })},
-      {title:"Havi nettóarány (%)",draw:chart=>
-        drawNetRatio(chart,monthlyBalanceLabels,annualNet,annualIncome,[-.3,-.2,-.1,0,.1,.2,.3,.4],true)},
-      {title:"Kumulált egyenleg",legend:`${year} / 3 év átlaga`,
-        description:"Év eleje óta kumulált egyenleg az előző három év azonos hónapjainak átlagához képest.",
-        draw:drawAnnualComparison},
-      {title:"Negyedéves nettó",draw:chart=>drawColumns(chart,{
-        labels:["Q1","Q2","Q3","Q4"],net:true,annotation:"each",
-        series:[{values:[0,3,6,9].map(start=>sum(annualNet.slice(start,start+3))),color:emerald}],
-        ticks:[0,200000,400000,600000,800000]
+      {title:"Havi vízesés",description:"A hónapok hozzájárulása az éves nettó egyenleghez.",draw:chart=>drawBalanceWaterfall(chart,{
+        labels:monthNames,values:annualNet,ticks:[0,400000,800000,1200000,1600000],totalLabel:"Össz."
       })}
     ],
     sum:[
-      {title:"Éves nettó egyenlegek",draw:chart=>drawColumns(chart,{
-        labels:yearlyBalanceLabels,series:[{values:yearlyNet,color:emerald}],net:true,annotation:"each",
-        ticks:[-500000,0,500000,1000000,1500000]
-      })},
-      {title:"Összesített egyenleg alakulása",draw:chart=>drawColumns(chart,{
-        labels:yearlyBalanceLabels,line:cumulative,ticks:[0,500000,1000000,1500000,2000000,2500000,3000000,3500000],net:true
-      })},
-      {title:"Éves bevétel és kiadás",legend:"Bevétel / Kiadás",draw:chart=>drawColumns(chart,{
-        labels:yearlyBalanceLabels,series:[{values:balanceHistory.map(entry=>entry.income),color:emerald},
-          {values:balanceHistory.map(entry=>entry.expense),color:coral}],
+      {title:"Összesített egyenleg alakulása",description:"Az évek során felhalmozott nettó egyenleg.",draw:chart=>{
+        const values = [0,...cumulative];
+        const average = balanceAverageVisible.sum ? balanceAverage.sum : undefined;
+        const ticks = fitBalanceTicks([0,1000000,2000000,3000000,4000000],average ? values.concat(average) : values);
+        drawNetLine(chart,{
+          values,ticks,average,compactTicks:true,xLabels:sumYearLabels,
+          pointLabel:index=>yearlyBalanceLabels[index-1] ?? "Kezdő egyenleg"
+        });
+      }},
+      {title:"Éves bevétel és kiadás",legend:"Bevétel / Kiadás",draw:(chart,scroll)=>drawColumns(chart,{
+        labels:yearlyBalanceLabels,slotCount:Math.max(sumBalanceYearSlots,yearlyBalanceLabels.length),scroll,
+        series:[{values:balanceHistory.map(entry=>entry.income),color:emerald},{values:balanceHistory.map(entry=>entry.expense),color:coral}],
         ticks:[0,2000000,4000000,6000000,8000000,10000000],
-        barTitle:(value,index,column)=>`${balanceHistory[index].year} · ${column ? "Kiadás" : "Bevétel"} · ${money(value)}`
+        barTitle:(value,index,column)=>`${yearlyBalanceLabels[index]} · ${column ? "Kiadás" : "Bevétel"}\n${money(value)}`
       })},
-      {title:"Éves nettóarány (%)",draw:chart=>
-        drawNetRatio(chart,yearlyBalanceLabels,yearlyNet,balanceHistory.map(entry=>entry.income),[-.1,-.05,0,.05,.1,.15,.2,.25],false)},
-      {title:"Évenkénti vízesés",description:"Az egyes évek hozzájárulása az összesített nettóhoz.",draw:drawYearlyWaterfall}
+      {title:"Éves nettó egyenlegek",draw:(chart,scroll)=>drawColumns(chart,{
+        labels:yearlyBalanceLabels,slotCount:Math.max(sumBalanceYearSlots,yearlyBalanceLabels.length),scroll,series:[{values:yearlyNet,color:emerald}],net:true,
+        ticks:[-500000,0,500000,1000000,1500000],
+        barTitle:(value,index)=>`${yearlyBalanceLabels[index]}\n${signedMoney(value)}`
+      })},
+      {title:"Évenkénti vízesés",description:"Az egyes évek hozzájárulása az összesített nettóhoz.",fixedTotal:true,draw:(chart,scroll)=>drawBalanceWaterfall(chart,{
+        labels:yearlyBalanceLabels,slotCount:Math.max(sumBalanceYearSlots,yearlyBalanceLabels.length),scroll,values:yearlyNet,
+        ticks:[0,500000,1000000,1500000,2000000,2500000,3000000,3500000]
+      })}
     ]
   };
 
@@ -895,22 +1007,42 @@
     const netTotal = view.totals.income - view.totals.expense;
     const remaining = $("balance-year-gap");
     remaining.textContent = signedShort(netTotal);
-    remaining.title = `${netTotal >= 0 ? "+" : "−"}${money(Math.abs(netTotal))}`;
+    remaining.parentElement.title = `${netTotal >= 0 ? "+" : "−"}${money(Math.abs(netTotal))}`;
     $("balance-income-caption").textContent = allYears ? "Összes bevétel" : "Éves bevétel";
     $("balance-expense-caption").textContent = allYears ? "Összes kiadás" : "Éves kiadás";
     const totals = $("balance-year-totals");
     totals.style.setProperty("--expense-share", `${Math.min(100,100*view.totals.expense/view.totals.income)}%`);
     const pages = balanceCharts[period];
     const active = balanceChartPage[period];
-    const {title,legend,description,draw} = pages[active];
+    const {title,legend,description,fixedTotal,draw} = pages[active];
     $("balance-year-title").textContent = title;
     $("balance-year-legend").textContent = legend ?? "";
     $("balance-year-legend").hidden = !legend;
-    const toggle = $("balance-year-switch");
-    toggle.setAttribute("aria-label", `${title}, ${active+1}/${pages.length}. Váltás erre: ${pages[(active+1)%pages.length].title}`);
+    updateBalanceAverageToggle($("balance-year-average"),period,active === 0 && Boolean(balanceAverage[period]));
+    setNextAnnualChart(pages[(active+1)%pages.length].title,active,pages.length);
     const chart = $("balance-year-bars");
+    const previousMax = balanceYearViewport.scrollWidth-balanceYearViewport.clientWidth;
+    const scrollPosition = previousMax > 0 ? balanceYearViewport.scrollLeft/previousMax : 1;
+    const scrollable = allYears && active !== 0 && balanceHistory.length > sumBalanceYearSlots;
+    const scroll = scrollable ? {
+      frame:balanceYearFrame,viewport:balanceYearViewport,axis:balanceYearAxis,
+      total:fixedTotal ? balanceYearTotal : undefined,visibleSlots:sumBalanceYearSlots+(fixedTotal ? 1 : 0)
+    } : undefined;
+    balanceYearFrame.toggleAttribute("data-scrollable",scrollable);
+    balanceYearAxis.toggleAttribute("hidden",!scrollable);
+    balanceYearTotal.toggleAttribute("hidden",!scroll?.total);
+    balanceYearViewport.tabIndex = scrollable ? 0 : -1;
+    if (!scrollable) {
+      chart.style.removeProperty("width");
+      chart.removeAttribute("preserveAspectRatio");
+    } else {
+      chart.setAttribute("preserveAspectRatio","none");
+    }
     chart.setAttribute("aria-label",description ?? title);
-    draw(chart);
+    draw(chart,scroll);
+    if (scrollable) {
+      balanceYearViewport.scrollLeft = scrollPosition*(balanceYearViewport.scrollWidth-balanceYearViewport.clientWidth);
+    }
   }
 
   const categoryButtons = $("category-buttons");
@@ -986,7 +1118,7 @@
     shape("stop",{offset:"100%","stop-color":"#27395e","stop-opacity":0},shadow);
     shape("ellipse",{cx:85,cy:115,rx:75,ry:17,fill:"url(#merleg-donut-shadow)",stroke:"none"});
 
-    const slices = segments.map(({color,start,share,active},index) => {
+    const slices = segments.map(({color,start,share,active,label},index) => {
       const arc = `merleg-donut-arc-${index}`;
       const highlight = `merleg-donut-light-${index}`;
       const tilt = .75;
@@ -1000,16 +1132,16 @@
       shape("stop",{"stop-color":`color-mix(in srgb,${color} 68%,white)`},gradient);
       shape("stop",{offset:"58%","stop-color":color},gradient);
       shape("stop",{offset:"100%","stop-color":`color-mix(in srgb,${color} 80%,#243963)`},gradient);
-      return {arc,highlight,color,tilt,x:85 + spread * Math.cos(angle),y:57 + spread * tilt * Math.sin(angle)};
+      return {arc,highlight,color,tilt,label,x:85 + spread * Math.cos(angle),y:57 + spread * tilt * Math.sin(angle)};
     });
 
     // Build the sides from back to front before drawing the lit top faces.
     for (let depth = 11; depth >= 0; depth--) {
       for (const slice of slices) {
         const stroke = depth > 0 ? `color-mix(in srgb,${slice.color} 66%,#172449)` : `url(#${slice.highlight})`;
-        shape("use",{
+        chartTips.mark(shape("use",{
           href:`#${slice.arc}`,stroke,transform:`translate(${slice.x} ${slice.y + depth}) scale(1 ${slice.tilt}) rotate(-90)`
-        });
+        }),slice.label);
       }
     }
     chart.querySelector(".budget-donut-depth")?.remove();
@@ -1025,13 +1157,15 @@
     partnerBack.hidden = !partnerView;
     $("distribution-title").textContent = partnerView ? `${selected.name} · Partnerek` : "Kiadások megoszlása";
     chart.querySelector("strong").textContent = money(total);
+    chartTips.mark(chart.querySelector("div"),`Összesen\n${money(total)}`);
     chart.setAttribute("aria-label",`${money(total)} összesen, ${partnerView ? "partnerek" : "kategóriák"} szerinti bontásban`);
     let cursor = 0;
     const segments = [];
     host.replaceChildren();
     for (const part of parts) {
-      const {color,share} = partnerView ? part : allocations.get(part);
-      segments.push({color,start:cursor,share,active:part === selected});
+      const {color,share,actual} = partnerView ? part : allocations.get(part);
+      const label = `${part.name} · ${demo.spendShare(share)}\n${money(partnerView ? part.amount : actual)}`;
+      segments.push({color,start:cursor,share,active:part === selected,label});
       cursor += share;
       const row = element("div","budget-legend-row");
       row.style.setProperty("--tone",color);
@@ -1051,7 +1185,19 @@
       host.append(row);
     }
     if (hybrid) drawExplodedDonut(chart,segments);
-    else chart.style.background = `conic-gradient(${segments.map(({color,start,share}) => `${color} ${start}% ${start + share}%`).join(", ")})`;
+    else {
+      chart.style.background = `conic-gradient(${segments.map(({color,start,share}) => `${color} ${start}% ${start + share}%`).join(", ")})`;
+      chartTips.bind(chart,event=>{
+        const bounds = chart.getBoundingClientRect();
+        const x = (event.clientX-bounds.left)/bounds.width-.5;
+        const y = (event.clientY-bounds.top)/bounds.height-.5;
+        const radius = Math.hypot(x,y);
+        if (radius < .315 || radius > .5) return null;
+        const position = (Math.atan2(x,-y)/Math.PI*50+100)%100;
+        const segment = segments.find(({start,share})=>position >= start && position < start+share);
+        return segment ? {label:segment.label,x:event.clientX,y:event.clientY} : null;
+      });
+    }
   }
   partnerBack.addEventListener("click",() => setPartnerView(false));
 
@@ -1795,6 +1941,7 @@
   }
 
   function renderView() {
+    chartTips.hide();
     const period = periodPicker.value;
     const monthly = period === "month";
     const panel = activePanel();
@@ -1818,7 +1965,7 @@
     if (mode === "mind") renderMindVariant(period);
     if (mode === "balance" && monthly) drawMonthlyBalanceChart();
     if (mode === "balance" && (period === "year" || period === "sum")) {
-      setAnnualSummaryEnabled(period === "year");
+      setAnnualSummaryPeriod(period);
       drawBalancePeriod(period);
     }
     renderLedger();
@@ -1854,9 +2001,6 @@
       renderView();
     };
     $(`mind-${period}-switch`).addEventListener("click", toggle);
-    $(`mind-${period}-visual`).addEventListener("click", event => {
-      if (!event.target.closest("button")) toggle();
-    });
   }
   function stepBalanceChart(offset) {
     const period = periodPicker.value;
@@ -1864,17 +2008,16 @@
     balanceChartPage[period] = (balanceChartPage[period]+offset+length)%length;
     drawBalancePeriod(period);
   }
-  $("balance-year-switch").addEventListener("click", () => stepBalanceChart(1));
-  $("balance-year-switch").addEventListener("keydown",event => {
-    const offset = {ArrowLeft:-1,ArrowRight:1}[event.key];
-    if (!offset) return;
-    event.preventDefault();
-    stepBalanceChart(offset);
+  const setNextAnnualChart = mountBalanceChartSwitch($("balance-year-switch"),$("balance-year-chart-dots"),stepBalanceChart);
+  $("balance-year-average").addEventListener("click",()=>{
+    const period = periodPicker.value;
+    balanceAverageVisible[period] = !balanceAverageVisible[period];
+    drawBalancePeriod(period);
   });
   new ResizeObserver(() => {
     const period = periodPicker.value;
     if (mode === "balance" && (period === "year" || period === "sum") && $("balance-year-bars").clientHeight >= 100) drawBalancePeriod(period);
-  }).observe($("balance-year-bars"));
+  }).observe(balanceYearFrame);
   const mindPlotObserver = new ResizeObserver(entries => {
     if (mode !== "mind") return;
     const period = periodPicker.value;
@@ -1955,6 +2098,7 @@
   if (previewParams.get("collapsed") === "1") handle.setAttribute("aria-expanded","false");
   window.mountBudgetDisclosure(handle, $("merleg-expanded"), value => {
     expanded = value;
+    chartTips.hide();
     if (original) {
       const filterControls = [filterBar,filterOptions,periodFolders.tray];
       if (value && filterControls.some(control=>control.contains(document.activeElement))) {
@@ -1971,23 +2115,32 @@
   drawMindDay();
   drawMindCards();
   drawMindMatrix();
-  dailyBalance.mount(money);
+  dailyBalance.mount(money,mountBalanceChartSwitch);
   const monthlyTotals = periods.month.totals;
-  const previousMonth = balanceMonth-1;
+  const historyTotals = periods.sum.views.balance.totals;
+  const historyYears = balanceHistory.length;
+  const historyMonths = sum(balanceHistory.map(({monthlyNet})=>monthlyNet?.length ?? monthNames.length));
   $("balance-month-income").textContent = money(monthlyTotals.income);
   $("balance-month-expense").textContent = money(monthlyTotals.expense);
   $("balance-month-net").textContent = signedMoney(monthlyTotals.income-monthlyTotals.expense);
   mountBalanceSummary("month",{
-    totals:monthlyTotals, prior:{income:annualIncome[previousMonth],expense:annualExpenses[previousMonth]},
-    comparison:"Áprilishoz képest", priorLabel:"Előző hónap", average:"Napi átlag",
-    divisor:monthlyDailyResults.length, unit:"nap", dailyResults:monthlyDailyResults
+    month:{
+      totals:monthlyTotals, comparison:{label:"Az összes hónap átlagához képest",totals:historyTotals,count:historyMonths}, average:"Napi átlag",
+      divisor:monthlyDailyResults.length, unit:"nap", results:monthlyDailyResults
+    }
   });
-  const previousYearBalance = balanceHistory.at(-2);
-  const setAnnualSummaryEnabled = mountBalanceSummary("year",{
-    totals:periods.year.views.balance.totals,
-    prior:previousYearBalance,
-    comparison:`${year-1}-höz képest`, priorLabel:"Előző év", average:"Havi átlag",
-    divisor:annualIncome.length, unit:"hó", dailyResults:sampleAnnualDailyResults()
+  const setAnnualSummaryPeriod = mountBalanceSummary("year",{
+    year:{
+      totals:periods.year.views.balance.totals,
+      comparison:{label:"Az összes év átlagához képest",totals:historyTotals,count:historyYears}, average:"Havi átlag",
+      divisor:annualIncome.length, unit:"hó", results:sampleAnnualDailyResults()
+    },
+    sum:{
+      totals:historyTotals, average:"Éves átlag",
+      comparison:{label:"Évek összehasonlítása",years:balanceHistory},
+      divisor:historyYears, unit:"év", extremes:"Szélső évek", resultUnit:"év",
+      results:balanceHistory.map(({year,net})=>({label:String(year),value:net}))
+    }
   });
   mountMonthlyBalanceChart();
   const initialMode = modes.find(button => button.dataset.mode === previewParams.get("mode"));
